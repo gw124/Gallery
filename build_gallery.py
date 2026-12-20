@@ -635,15 +635,29 @@ class GalleryBuilder:
         self._font_assets_cache = (css, font_links)
         return self._font_assets_cache
 
+    @staticmethod
+    def _static_version(path):
+        """静态资源内容指纹：HTML 用 ?v=hash 引用，避免浏览器 / CDN 继续使用旧 CSS/JS。"""
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
+
+    def _theme_version(self, filename):
+        cache = getattr(self, '_theme_versions', None)
+        if cache is None:
+            cache = self._theme_versions = {}
+        if filename not in cache:
+            cache[filename] = self._static_version(self.project_dir / 'themes' / 'simple' / filename)
+        return cache[filename]
+
     def _head(self, title, description):
         css_vars, font_links = self.font_assets()
+        style_version = self._theme_version('style.css')
         return f'''<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{escape(title)}</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v={style_version}">
 {font_links}    <style>{css_vars}</style>
     <meta name="description" content="{escape(description)}">
     <meta name="robots" content="index, follow">
@@ -879,7 +893,7 @@ class GalleryBuilder:
             parts.append(self._pagination())
         parts.append('    </div>\n')
         parts.append(self._footer())
-        parts.append('\n    <script src="enhancements.js"></script>\n</body>\n</html>\n')
+        parts.append('\n    <script src="enhancements.js?v=' + self._theme_version('enhancements.js') + '"></script>\n</body>\n</html>\n')
         return ''.join(parts)
 
     def generate_album_html(self, album):
@@ -925,7 +939,7 @@ class GalleryBuilder:
         parts.append(self._pagination())
         parts.append('    </div>\n')
         parts.append(self._footer())
-        parts.append('\n    <script src="enhancements.js"></script>\n</body>\n</html>\n')
+        parts.append('\n    <script src="enhancements.js?v=' + self._theme_version('enhancements.js') + '"></script>\n</body>\n</html>\n')
         return ''.join(parts)
 
     def generate_media_html(self, album, media):
@@ -984,7 +998,7 @@ class GalleryBuilder:
     </div>
 ''')
         parts.append(self._footer())
-        parts.append('\n    <script src="enhancements.js"></script>\n</body>\n</html>\n')
+        parts.append('\n    <script src="enhancements.js?v=' + self._theme_version('enhancements.js') + '"></script>\n</body>\n</html>\n')
         return ''.join(parts)
 
     # ------------------------------------------------------------------ 主题文件
@@ -1054,7 +1068,32 @@ class GalleryBuilder:
             '/* 由 build_gallery.py 在构建时生成；只包含公开配置，不包含任何 Client Secret / Token。 */\n'
             f'window.GALLERY_ADMIN_CONFIG = {payload};\n'
         )
-        (admin_dest / 'config.js').write_text(text, encoding='utf-8')
+        config_path = admin_dest / 'config.js'
+        config_path.write_text(text, encoding='utf-8')
+
+        # GitHub Pages / Cloudflare 会长期缓存静态 CSS、JS 与 ES Modules。为后台静态
+        # 资源引用加内容指纹，发布新版本后浏览器立即拿到匹配当前 HTML 的 JS/CSS。
+        versions = {
+            name: self._static_version(admin_dest / name)
+            for name in ('admin.css', 'admin.mjs', 'config.js',
+                         'lib/github.mjs', 'lib/settings.mjs', 'lib/footer-settings.mjs', 'lib/font-settings.mjs')
+        }
+        index_path = admin_dest / 'index.html'
+        index_html = index_path.read_text(encoding='utf-8')
+        index_html = index_html.replace('href="./admin.css"', f'href="./admin.css?v={versions["admin.css"]}"')
+        index_html = index_html.replace('src="./config.js"', f'src="./config.js?v={versions["config.js"]}"')
+        index_html = index_html.replace('src="./admin.mjs"', f'src="./admin.mjs?v={versions["admin.mjs"]}"')
+        index_path.write_text(index_html, encoding='utf-8')
+        admin_script = admin_dest / 'admin.mjs'
+        admin_text = admin_script.read_text(encoding='utf-8')
+        for lib in ('github', 'settings', 'footer-settings', 'font-settings'):
+            admin_text = admin_text.replace(f"from './lib/{lib}.mjs'", f"from './lib/{lib}.mjs?v={versions[f'lib/{lib}.mjs']}'")
+        admin_script.write_text(admin_text, encoding='utf-8')
+        settings_script = admin_dest / 'lib' / 'settings.mjs'
+        settings_text = settings_script.read_text(encoding='utf-8')
+        for lib in ('footer-settings', 'font-settings'):
+            settings_text = settings_text.replace(f"from './{lib}.mjs'", f"from './{lib}.mjs?v={versions[f'lib/{lib}.mjs']}'")
+        settings_script.write_text(settings_text, encoding='utf-8')
 
     # ------------------------------------------------------------------ 输出目录安全
     def _validate_output_path(self):

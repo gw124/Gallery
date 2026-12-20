@@ -193,6 +193,16 @@ class AdminBuildTests(GalleryTestBase):
         for name in ('index.html', 'admin.css', 'admin.mjs', 'config.js',
                      'lib/github.mjs', 'lib/settings.mjs', 'lib/footer-settings.mjs', 'lib/font-settings.mjs'):
             self.assertTrue((out / name).is_file(), name)
+        # 后台 HTML 与 ES Modules 使用内容指纹版本，避免 CDN 返回旧字体逻辑或旧 UI
+        admin_html = (out / 'index.html').read_text(encoding='utf-8')
+        self.assertRegex(admin_html, r'href="\./admin\.css\?v=[0-9a-f]{12}"')
+        self.assertRegex(admin_html, r'src="\./config\.js\?v=[0-9a-f]{12}"')
+        self.assertRegex(admin_html, r'src="\./admin\.mjs\?v=[0-9a-f]{12}"')
+        admin_js = (out / 'admin.mjs').read_text(encoding='utf-8')
+        self.assertRegex(admin_js, r"from '\./lib/github\.mjs\?v=[0-9a-f]{12}'")
+        self.assertRegex(admin_js, r"from '\./lib/font-settings\.mjs\?v=[0-9a-f]{12}'")
+        settings_js = (out / 'lib/settings.mjs').read_text(encoding='utf-8')
+        self.assertRegex(settings_js, r"from '\./font-settings\.mjs\?v=[0-9a-f]{12}'")
         script = (out / 'config.js').read_text(encoding='utf-8')
         self.assertNotIn('</script>', script)
         self.assertNotIn('must-never-be-published', script)
@@ -673,6 +683,8 @@ class PaginationMarkupTests(GalleryTestBase):
         # 一屏一页：脚本启用 viewport-ready，固定每页 6 项（桌面 3列×2行，手机/平板 2列×3行），页码窗口 + 省略号；不再整页 scrollTo
         self.assertIn("classList.add('gallery-viewport-ready')", js)
         self.assertIn('var PAGE_SIZE = 6;', js)
+        self.assertRegex(index, r'<link rel="stylesheet" href="style\.css\?v=[0-9a-f]{12}">')
+        self.assertRegex(index, r'<script src="enhancements\.js\?v=[0-9a-f]{12}"></script>')
         self.assertIn('function computePageLayout()', js)
         self.assertIn('var cols = width >= 1000 ? 3 : 2;', js)
         self.assertIn('var rows = Math.ceil(PAGE_SIZE / cols);', js)
