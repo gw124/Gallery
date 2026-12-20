@@ -4,6 +4,7 @@
   "title": "Image Gallery",
   "footer": "IMAGE.GW124.COM",
   "footer-link": "https://image.gw124.com",
+  "favicon": "./assets/favicon.svg",
   "start-date": "2025",
   "album-order": [
     "Animation",

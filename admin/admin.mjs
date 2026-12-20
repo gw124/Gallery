@@ -31,6 +31,7 @@ import {
   applyGallerySettings,
   serializeGalleryConfig,
   migrateRenamedPaths,
+  DEFAULT_FAVICON,
 } from './lib/settings.mjs';
 import {
   MAX_FOOTER_LINKS,
@@ -375,11 +376,31 @@ function formatConfigError(error) {
   return `读取 ${REPO.branch} 分支的 config.json 失败：${errorMessage(error)}`;
 }
 
+function updateFaviconPreview(rawValue) {
+  const img = $('favicon-preview');
+  if (!img) return;
+  const box = img.closest('.favicon-preview-box');
+  const value = String(rawValue || '').trim() || DEFAULT_FAVICON;
+  let url;
+  try { url = new URL(value, new URL('../', window.location.href)); } catch { url = null; }
+  if (!url || !['http:', 'https:'].includes(url.protocol)) {
+    img.removeAttribute('src');
+    if (box) { box.classList.remove('is-loading'); box.classList.add('is-invalid'); }
+    return;
+  }
+  if (box) { box.classList.remove('is-invalid'); box.classList.add('is-loading'); }
+  img.onload = () => { if (box) { box.classList.remove('is-loading'); box.classList.remove('is-invalid'); } };
+  img.onerror = () => { if (box) { box.classList.remove('is-loading'); box.classList.add('is-invalid'); } };
+  img.src = url.href;
+}
+
 function fillSettingsForm() {
   const form = formFromConfig(state.config || {});
   $('setting-title').value = form.title;
   $('setting-footer').value = form.footer;
   $('setting-footer-link').value = form.footerLink;
+  $('setting-favicon').value = form.favicon;
+  updateFaviconPreview(form.favicon);
   // 界面只填写起始年份；兼容读取旧配置的 start-date（可带月日）或 start-year
   const copyrightSource = String(form.startDate || form.startYear || '').trim();
   const copyrightYear = copyrightSource.match(/^(\d{4})/);
@@ -793,6 +814,7 @@ function renderQueue() {
 function updateActionButtons() {
   $('upload-btn').disabled = state.busy || state.queue.length === 0;
   $('save-settings-btn').disabled = state.busy;
+  $('setting-favicon').disabled = state.busy;
   $('refresh-btn').disabled = state.busy;
   const checked = document.querySelectorAll('#albums-library .delete-check:checked');
   $('delete-btn').disabled = state.busy || checked.length === 0;
@@ -1120,6 +1142,7 @@ function collectSettingsForm() {
     title: $('setting-title').value,
     footer: $('setting-footer').value,
     footerLink: $('setting-footer-link').value,
+    favicon: $('setting-favicon').value.trim(),
     startDate: $('setting-start-date').value.trim(),
     startYear: '',
     albumOrder: [...(state.albumOrderDraft || [])],
@@ -1221,6 +1244,7 @@ function bindEvents() {
     try { await loadWorkspace(); showBanner(`已刷新 ${REPO.branch} 分支内容`, 'info'); }
     catch (error) { explainFailure(error); } finally { setBusy(false); }
   });
+  $('setting-favicon').addEventListener('input', (event) => updateFaviconPreview(event.target.value));
   $('footer-second-line-enabled').addEventListener('change', (event) => {
     state.footerDraft.secondLineEnabled = event.target.checked;
   });

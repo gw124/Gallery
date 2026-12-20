@@ -54,6 +54,7 @@ Worker 源码：`cloudflare-worker/gallery-oauth/index.js`（与 HomePage 同样
 | 网站标题 | `title` | 必填 ≤120 字符 |
 | 页脚名称 | `footer` | 必填 ≤120 字符 |
 | 页脚链接 | `footer-link` | `http(s)` / `mailto` / `/` 或 `#` 相对地址；拒绝 javascript:/data:/带账号密码 |
+| 网页标签图标 | `favicon` | 浏览器标签页图标链接；`http(s)`、`//` 协议相对或站内相对路径，后台有即时预览；`javascript:` / `data:` / `ftp:` 等危险协议或非法字符拒绝；留空/非法回退内置 `./assets/favicon.svg` |
 | 版权起始日期 | `start-date` | 空或 `YYYY-MM-DD`、`YYYY/MM/DD`、`YYYY.MM.DD`、`YYYY`，校验真实日期 |
 | 版权起始年份（备选） | `start-year` | 空或 1–4 位合法年份，保存为数字；日期有效时生成器优先用日期 |
 | 旧式专用字体 | `title-font` / `footer-font` / `global-font` | `brand`、空或安全 CSS font-family 字符（字母数字、引号、逗号、括号、空格、`-_.`）；拒绝分号/大括号/冒号等注入。作为各区域「使用专用字体」时的后备 |

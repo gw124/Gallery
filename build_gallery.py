@@ -53,6 +53,7 @@ THUMBNAIL_DIR = '_thumbs'
 THUMBNAIL_MAX_SIZE = (800, 800)
 THUMBNAIL_QUALITY = 82
 
+DEFAULT_FAVICON = './assets/favicon.svg'
 BUILD_MARKER = '.gallery-build.json'
 BUILD_FORMAT_VERSION = 2
 
@@ -165,10 +166,53 @@ class GalleryBuilder:
         self.title = self._as_text(self.config.get('title'), 'Image Gallery')
         self.footer = self._as_text(self.config.get('footer'), 'Gallery')
         self.footer_link = self._as_text(self.config.get('footer-link'), '#')
+        self.favicon = self._normalise_favicon(self.config.get('favicon', DEFAULT_FAVICON))
 
         # 版权年份配置
         self.start_year = self.config.get('start-year', None)
         self.start_date = self.config.get('start-date', None)
+
+    @staticmethod
+    def _normalise_favicon(raw):
+        """网页标签图标链接；缺失/留空使用内置 assets/favicon.svg，危险或非法协议回退内置图标。"""
+        if raw is None or raw == '':
+            return DEFAULT_FAVICON
+        if not isinstance(raw, str):
+            print('⚠️  警告: favicon 必须是文本链接，已回退内置图标')
+            return DEFAULT_FAVICON
+        text = raw.strip()
+        if not text:
+            return DEFAULT_FAVICON
+        forbidden = set('"\'<>`\\')
+        if len(text) > 2048 or any(ch.isspace() or ord(ch) < 32 or ch in forbidden for ch in text):
+            print('⚠️  警告: favicon 链接包含非法字符或过长，已回退内置图标')
+            return DEFAULT_FAVICON
+        if text.startswith('//'):
+            text = 'https:' + text
+        parsed = urlsplit(text)
+        scheme = parsed.scheme.lower()
+        if scheme in ('http', 'https'):
+            try:
+                hostname = parsed.hostname
+            except ValueError:
+                hostname = None
+            if not hostname or parsed.username is not None or parsed.password is not None:
+                print('⚠️  警告: favicon 的 http(s) 链接无效，已回退内置图标')
+                return DEFAULT_FAVICON
+            return text
+        if scheme or text.startswith('/\\') or '\\' in text:
+            print(f'⚠️  警告: favicon 只允许 http(s) 或站内相对路径，已忽略: {text}')
+            return DEFAULT_FAVICON
+        return text
+
+    def favicon_tag(self):
+        """生成 <link rel="icon">；已知图片后缀带 MIME type，未知后缀交给浏览器判断。"""
+        href = self.favicon
+        suffix = Path(urlsplit(href).path).suffix.lower()
+        mime = {'.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.gif': 'image/gif',
+                '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'}.get(suffix, '')
+        type_attr = f' type="{mime}"' if mime else ''
+        return f'    <link rel="icon" href="{escape(href)}"{type_attr}>\n'
 
     @staticmethod
     def _as_text(value, default: str) -> str:
@@ -683,13 +727,14 @@ class GalleryBuilder:
     def _head(self, title, description):
         css_vars, font_links = self.font_assets()
         style_version = self._theme_version('style.css')
+        favicon_tag = self.favicon_tag()
         return f'''<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{escape(title)}</title>
-    <link rel="stylesheet" href="style.css?v={style_version}">
+{favicon_tag}    <link rel="stylesheet" href="style.css?v={style_version}">
 {font_links}    <style>{css_vars}</style>
     <meta name="description" content="{escape(description)}">
     <meta name="robots" content="index, follow">
@@ -1044,6 +1089,13 @@ class GalleryBuilder:
             if not src.is_file():
                 raise FileNotFoundError(f'缺少主题文件: {src}')
             shutil.copy2(src, dest)
+
+        # 内置网页标签图标（默认 favicon，可由 config.favicon 替换为外部链接或站内路径）
+        favicon_src = self.project_dir / 'assets' / 'favicon.svg'
+        if favicon_src.is_file():
+            favicon_dest = self.output_dir / 'assets' / 'favicon.svg'
+            favicon_dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(favicon_src, favicon_dest)
 
         # 后台图标选择器与页脚共用同一份图标数据；前台由构建器内联 SVG，不额外发请求
         icons_src = self.project_dir / 'assets' / 'icons'

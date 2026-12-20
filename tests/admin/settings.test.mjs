@@ -11,6 +11,8 @@ import {
   validateAlbumOrder,
   replacePathReference,
   migrateRenamedPaths,
+  DEFAULT_FAVICON,
+  validateFavicon,
 } from '../../admin/lib/settings.mjs';
 
 function sampleConfig() {
@@ -181,4 +183,25 @@ test('重命名迁移配置：相册键、封面引用（原始/编码路径）�
   // 原对象不被修改
   assert.equal(original.galleries.Animation.cover, './Animation/cover.jpg');
   assert.deepEqual(original['album-order'], ['Animation', 'Avatar', 'Animation']);
+});
+
+test('网页标签图标：默认内置 SVG、http(s)/相对链接可保存、危险协议与非法字符拒绝', () => {
+  assert.equal(DEFAULT_FAVICON, './assets/favicon.svg');
+  assert.equal(formFromConfig(sampleConfig()).favicon, DEFAULT_FAVICON);
+  assert.equal(formFromConfig({ favicon: '  https://cdn.example.com/my-icon.png?v=1  ' }).favicon, 'https://cdn.example.com/my-icon.png?v=1');
+  assert.equal(formFromConfig({ favicon: '   ' }).favicon, DEFAULT_FAVICON);
+  assert.equal(formFromConfig({ favicon: 123 }).favicon, DEFAULT_FAVICON);
+  for (const good of ['https://cdn.example.com/favicon.ico', 'http://localhost:8080/icon.png', '//cdn.example.com/icon.svg', './assets/custom.ico', 'assets/icon.png', '/favicon.ico']) {
+    assert.equal(validateFavicon(` ${good} `), good);
+  }
+  assert.equal(validateFavicon(''), '');
+  for (const bad of ['javascript:alert(1)', 'data:image/svg+xml,<svg/>', 'ftp://example.com/a.ico', 'https://', 'https://user:pass@example.com/a.ico', 'https://example.com/a b.ico', 'https://example.com/a"b.ico', './assets/a.svg\nb.ico', './a\\b.ico', './a`b.ico', '<svg>']) {
+    assert.throws(() => validateFavicon(bad), /网页标签图标/, bad);
+  }
+  const original = { ...sampleConfig(), favicon: 'https://old.example.com/old.ico' };
+  const changed = applyGallerySettings(original, validForm({ favicon: ' https://cdn.example.com/new.png?x=1 ' }));
+  assert.equal(changed.favicon, 'https://cdn.example.com/new.png?x=1');
+  assert.equal('favicon' in applyGallerySettings(original, validForm({ favicon: '   ' })), false);
+  assert.equal(applyGallerySettings(original, validForm()).favicon, 'https://old.example.com/old.ico');
+  assert.throws(() => applyGallerySettings(original, validForm({ favicon: 'javascript:alert(1)' })), /网页标签图标/);
 });

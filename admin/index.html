@@ -6,6 +6,7 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Gallery 管理后台</title>
+    <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="./admin.css">
 </head>
 <body>
@@ -108,7 +109,7 @@
                 <section id="view-site" class="admin-view" data-view="site" role="tabpanel" aria-labelledby="tab-site" hidden>
                     <div class="section-intro">
                         <span class="section-icon blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.57-1.03H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.57V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.57 1.03H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z"/></svg></span>
-                        <div><h2>站点设置</h2><p>修改网站标题、页脚信息、版权起始年份、相册手动顺序和各相册封面。</p></div>
+                        <div><h2>站点设置</h2><p>修改网站标题、页脚信息、浏览器标签页图标、版权起始年份、相册手动顺序和各相册封面。</p></div>
                     </div>
                     <div class="settings-layout">
                         <section class="card form-card">
@@ -130,6 +131,14 @@
                                     <label for="setting-start-date">版权起始年份</label>
                                     <input id="setting-start-date" type="text" maxlength="4" inputmode="numeric" placeholder="例如 2025">
                                     <small class="muted">只显示年份范围，例如 2025 会显示为 2025-2026；留空则从今年开始。</small>
+                                </div>
+                                <div class="form-row favicon-form-row">
+                                    <label for="setting-favicon">网页标签图标（Favicon）</label>
+                                    <div class="favicon-field-wrap">
+                                        <span class="favicon-preview-box"><img id="favicon-preview" alt="" width="24" height="24"></span>
+                                        <input id="setting-favicon" type="text" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="https://example.com/favicon.ico 或 ./assets/favicon.svg">
+                                    </div>
+                                    <small class="muted">显示在浏览器标签页标题旁的小图标。支持 <code>https://</code> 图片链接、协议相对地址，或站内相对路径（如 <code>./assets/favicon.svg</code>）；留空使用内置蓝色画廊图标，修改后保存并发布即可生效。</small>
                                 </div>
                             </div>
                         </section>

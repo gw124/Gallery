@@ -2,6 +2,7 @@
 """build_gallery.py 的回归测试：python -m unittest discover -s tests -v"""
 
 import html
+import io
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import shutil
 import tempfile
 import unittest
 import urllib.parse
+from contextlib import redirect_stdout
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
@@ -175,6 +177,70 @@ class BasicBuildTests(GalleryTestBase):
 
 
 
+class FaviconTests(GalleryTestBase):
+    def test_default_builtin_svg_copied_and_linked_on_all_pages(self):
+        self.add_image('Sample', 'a.png')
+        self.build()
+        out = self.root / 'build_output'
+        expected = '<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">'
+        for page in ('index.html', 'album_Sample.html'):
+            html = (out / page).read_text(encoding='utf-8')
+            self.assertIn(expected, html)
+            self.assertLess(html.index('rel="icon"'), html.index('rel="stylesheet"'))
+        favicon = (out / 'assets' / 'favicon.svg').read_text(encoding='utf-8')
+        self.assertIn('<svg', favicon)
+        self.assertIn('linearGradient', favicon)
+        admin_html = (out / 'admin' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">', admin_html)
+
+    def test_blank_or_missing_uses_builtin(self):
+        for overrides in ({}, {'favicon': ''}, {'favicon': '   '}, {'favicon': None}):
+            with self.subTest(overrides=overrides):
+                builder = GalleryBuilder(self.write_config(**overrides))
+                self.assertEqual(builder.favicon, './assets/favicon.svg')
+                self.assertEqual(builder.favicon_tag(), '    <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">\n')
+
+    def test_custom_https_png_query_url_rendered_and_escaped(self):
+        self.add_image('Sample', 'a.png')
+        self.build(favicon='https://cdn.example.com/icons/site.png?v=2&size=64')
+        out = self.root / 'build_output'
+        expected = '<link rel="icon" href="https://cdn.example.com/icons/site.png?v=2&amp;size=64" type="image/png">'
+        for page in ('index.html', 'album_Sample.html'):
+            html = (out / page).read_text(encoding='utf-8')
+            self.assertIn(expected, html)
+            self.assertNotIn('href="./assets/favicon.svg"', html)
+
+    def test_mime_detection_protocol_relative_and_relative_paths(self):
+        cases = [
+            ('https://cdn.example/icon.ico', 'https://cdn.example/icon.ico', 'image/x-icon'),
+            ('https://cdn.example/icon.webp?x=1', 'https://cdn.example/icon.webp?x=1', 'image/webp'),
+            ('https://cdn.example/favicon?version=2', 'https://cdn.example/favicon?version=2', ''),
+            ('//cdn.example/icon.gif', 'https://cdn.example/icon.gif', 'image/gif'),
+            ('./assets/brand.svg', './assets/brand.svg', 'image/svg+xml'),
+            ('/custom/fav.png', '/custom/fav.png', 'image/png'),
+        ]
+        for raw, href, mime in cases:
+            with self.subTest(raw=raw):
+                builder = GalleryBuilder(self.write_config(favicon=raw))
+                type_attr = f' type="{mime}"' if mime else ''
+                self.assertEqual(builder.favicon, href)
+                self.assertEqual(builder.favicon_tag(), f'    <link rel="icon" href="{href}"{type_attr}>\n')
+
+    def test_dangerous_or_invalid_links_fallback_to_builtin(self):
+        bad_values = ['javascript:alert(1)', 'data:image/svg+xml,<svg/>', 'ftp://example.com/a.ico', 'https://', 'https://user:pass@example.com/a.ico', 'https://example.com/a b.ico', 'https://example.com/a"onload.ico', 'https://example.com/a\nb.ico', './a\\b.ico', 123, ['https://example.com/a.ico'], 'x' * 2049]
+        for raw in bad_values:
+            with self.subTest(raw=str(raw)[:35]):
+                with redirect_stdout(io.StringIO()) as warnings:
+                    builder = GalleryBuilder(self.write_config(favicon=raw))
+                self.assertEqual(builder.favicon, './assets/favicon.svg')
+                self.assertIn('<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">', builder.favicon_tag())
+                self.assertIn('警告', warnings.getvalue())
+        # 任何危险内容都不会进入 HTML
+        self.build(favicon='javascript:alert(1)')
+        html = (self.root / 'build_output' / 'index.html').read_text(encoding='utf-8')
+        self.assertNotIn('javascript:', html)
+
+
 class AdminBuildTests(GalleryTestBase):
     def test_admin_assets_copied_and_public_oauth_config_injected(self):
         self.add_image('A', 'a.png')
@@ -213,6 +279,8 @@ class AdminBuildTests(GalleryTestBase):
         self.assertIn('id="rename-modal"', admin_html)
         self.assertIn('id="rename-input"', admin_html)
         self.assertIn('id="album-order-list"', admin_html)
+        self.assertIn('id="setting-favicon"', admin_html)
+        self.assertIn('id="favicon-preview"', admin_html)
         self.assertNotIn('setting-album-sort', admin_html)
         admin_js = (out / 'admin.mjs').read_text(encoding='utf-8')
         self.assertIn("const ADMIN_TAB_NAMES = ['upload', 'site', 'fonts', 'footer', 'content'];", admin_js)

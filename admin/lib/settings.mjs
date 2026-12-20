@@ -98,6 +98,26 @@ export function validateCover(value) {
   return text;
 }
 
+export const DEFAULT_FAVICON = './assets/favicon.svg';
+
+/** 网页标签图标链接：支持 http(s)、协议相对地址、站内相对/绝对路径；拒绝脚本协议、引号、空白和反斜杠。 */
+export function validateFavicon(value) {
+  const text = requireText(value, '网页标签图标链接', { max: 2048 });
+  if (!text) return '';
+  if (/[\s<>"'`\\]/.test(text)) throw new Error('网页标签图标链接不能包含空白、引号、尖括号、反引号或反斜杠');
+  if (/^(https?:)?\/\//i.test(text)) {
+    try {
+      const parsed = new URL(text.startsWith('//') ? `https:${text}` : text);
+      if (!parsed.hostname) throw new Error('missing host');
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('bad protocol');
+      if (parsed.username || parsed.password) throw new Error('credentials not allowed');
+    } catch { throw new Error('网页标签图标链接必须是有效的 http(s) 地址'); }
+    return text;
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text)) throw new Error('网页标签图标只允许 http(s) 链接或站内相对路径');
+  return text;
+}
+
 export function formFromConfig(config) {
   if (!isPlainObject(config)) throw new Error('config.json 顶层必须是对象');
   const galleries = isPlainObject(config.galleries) ? config.galleries : {};
@@ -107,6 +127,7 @@ export function formFromConfig(config) {
     title: typeof config.title === 'string' ? config.title : 'Image Gallery',
     footer: typeof config.footer === 'string' ? config.footer : 'Gallery',
     footerLink: typeof config['footer-link'] === 'string' ? config['footer-link'] : '#',
+    favicon: typeof config.favicon === 'string' && config.favicon.trim() ? config.favicon.trim() : DEFAULT_FAVICON,
     startDate: config['start-date'] == null ? '' : String(config['start-date']),
     startYear: config['start-year'] == null ? '' : String(config['start-year']),
     albumOrder,
@@ -124,7 +145,7 @@ export function coverForAlbum(config, albumName) {
 
 /**
  * 把后台表单合并回原始配置，保留 input/output 等未编辑字段和未知相册的旧封面。
- * form: { title, footer, footerLink, startDate, startYear, albumOrder, covers: {album: cover}, footerSocial, fonts }
+ * form: { title, footer, footerLink, favicon, startDate, startYear, albumOrder, covers: {album: cover}, footerSocial, fonts }
  */
 export function applyGallerySettings(original, form) {
   if (!isPlainObject(original)) throw new Error('原始配置无效');
@@ -134,6 +155,10 @@ export function applyGallerySettings(original, form) {
   next.title = requireText(form.title, '站点标题', { required: true, max: 120 });
   next.footer = requireText(form.footer, '页脚名称', { required: true, max: 120 });
   next['footer-link'] = validateFooterLink(form.footerLink);
+  if (form.favicon !== undefined) {
+    const favicon = validateFavicon(form.favicon);
+    if (favicon) next.favicon = favicon; else delete next.favicon;
+  }
 
   const startDate = validateStartDate(form.startDate ?? '');
   const startYear = validateStartYear(form.startYear ?? '');
