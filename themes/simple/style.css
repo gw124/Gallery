@@ -39,9 +39,8 @@ body {
   line-height: 1.6;
 }
 
-/* 头部样式：透明背景、黑色标题，底部细线与页脚顶部分隔线呼应 */
+/* 头部样式：透明背景、黑色标题，无底部分隔线 */
 .header {
-  --header-rule-color: #1e293b;
   background: transparent;
   padding: 1.5rem 0;
   position: relative;
@@ -49,19 +48,6 @@ body {
   width: 100%;
   border: 0;
   box-shadow: none;
-}
-
-.header::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 85%;
-  height: 1px;
-  pointer-events: none;
-  background: linear-gradient(to right, transparent 0%, var(--header-rule-color) 20%, var(--header-rule-color) 80%, transparent 100%);
-  opacity: 0.55;
 }
 
 .header h1 {
