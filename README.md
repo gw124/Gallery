@@ -6,13 +6,12 @@
 
 一个零后端的静态图片 / 视频画廊生成器：把媒体文件放进带名字的文件夹，`build_gallery.py` 会生成纯静态 HTML、缩略图和可直接托管的站点，适合个人作品集与 GitHub Pages。
 
-> 维护说明：**只维护 `main` 的代码**，个人相册与代码分离。
+> 维护说明：**这是 `gw124/Gallery` 正式画廊仓库，长期只维护 `main` 一个分支**。
 >
-> - **`main`（默认分支 / 唯一代码分支 / 公开模板）**：只保存生成器、主题、测试、文档和一张示例图。别人 Fork / 克隆默认只拿到干净的模板，不包含作者的相册；作者原仓库推 `main` 只跑测试和模板构建校验，不部署。
-> - **`albums`（作者自用纯内容分支）**：只保存个人相册目录、自用 `config.json` 和一个很小的触发工作流，不保存需要维护的生成器代码。向 `albums` 提交图片会自动**调用** `main` 上的可复用发布工作流，用 `main` 的生成器构建并部署 `image.gw124.com`。
-> - 旧的 `master` 分支已删除，不再维护第二份代码。作者的相册从旧 `main` 移到了 `albums`，新 `main` 是干净模板。
->
-> 这是“代码在 main、内容在 albums、发布时调用 main 生成器”的结构；相册在 `albums` 中仍是公开仓库内容，不是隐私存储。网页后台若要上传，只需把文件写入 `albums` 分支，不需要改 `main` 的代码或手动操作 GitHub。
+> - `main` 同时保存生成器、主题、测试、文档、正式相册目录和自用 `config.json`。
+> - 每次 push / 手动触发 `.github/workflows/Actions.yml`：运行 Python + Node 回归测试 → 构建正式画廊与后台 → 部署到 GitHub Pages。
+> - 线上地址 **https://image.gw124.com/**；站内后台为 `/admin/`，上传或保存设置会提交到当前内容分支（本仓库配置为 `main`）并自动重新构建。
+> - 相册仍保存在公开 Git 仓库中，不是隐私存储；其他人 Fork 时请替换 `CNAME`、封面 URL 与自己的 OAuth 配置。
 
 ## ✨ 功能
 
@@ -27,7 +26,7 @@
 - **安全输出**：配置、相册名、文件名写入 HTML 前统一转义；URL 中相册名和文件名逐段百分号编码；页面文件名只使用安全字符，重名 / 含特殊字符的相册自动改用稳定哈希命名。
 - **HomePage 风格在线字体（后台可配）**：`header` 网站主标题、`cards` 相册卡片、`global` 全局正文、`footer` 页脚四个区域，每个区域独立「使用专用字体」开关 + 中文/主字体 `fontA` + 英文/数字 `fontB`。内置 5 个中文字体 / 7 个英文数字 Google Fonts 预设（Noto Sans SC、Orbitron、Inter、Roboto、JetBrains Mono 等），也支持已安装自定义字体名、Google Fonts CSS 链接、`.ttf/.woff/.woff2/.otf` 直链。后台实时预览；构建时把最终 font-family 栈、Google Fonts `<link>`、字体文件 `@font-face` 静态写入每个页面，访客无需 JS 拉字体配置。未配置 `fonts` 时全部沿用旧 `title-font/footer-font/global-font` 专用字体，保持原外观。
 - **纯静态托管**：输出只有 HTML / CSS / JS / 字体 / 媒体 / 缩略图，可部署到 GitHub Pages、Netlify、Vercel、对象存储或任意静态服务器。
-- **站内管理后台（可选，`/admin/`）**：参考 HomePage 的 GitHub OAuth Worker 方案，管理员在画廊自己的网页登录后可直接上传图片/视频、删除媒体、修改标题/页脚/版权/字体/相册封面并发布。上传通过 GitHub Git Data API 提交到 `albums` 内容分支，自动触发部署；不需要到 GitHub 网页上操作，也不改 `main`。
+- **站内管理后台（可选，`/admin/`）**：参考 HomePage 的 GitHub OAuth Worker 方案，管理员在画廊自己的网页登录后可直接上传图片/视频、删除媒体、修改标题/页脚/版权/字体/相册封面并发布。上传通过 GitHub Git Data API 提交到配置的内容分支，自动触发部署；本仓库直接提交到 `main`，不需要到 GitHub 网页上操作。
 
 ## 🧰 环境要求
 
@@ -192,37 +191,13 @@ build_output/
 
 ### GitHub Pages（GitHub Actions）
 
-#### 普通使用者 / Fork 模板
+#### 单分支自动发布（本仓库为 `gw124/Gallery`）
 
-1. 在 GitHub 上 **Fork** 本仓库：默认分支 `main` 只含示例图，是干净的模板；也可以直接克隆作为自己的新仓库。
-2. 仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
-3. 推送到自己的 `main`，或在 Actions 页手动 `workflow_dispatch`。
-4. `.github/workflows/Actions.yml` 依次执行：安装依赖 → 回归测试 → 用根目录 `config.json` 与示例/自己的媒体运行 `python build_gallery.py` → 检查输出 → 上传 Pages artifact → 部署。
-
-`Actions.yml` 的部署守卫是 `if: github.repository != 'gw124/Gallery'`：Fork 仓库的 `main` 正常发布自己的站点；作者原仓库的 `main` 只做构建校验，不会用示例模板覆盖正式画廊。
-
-#### 作者自用相册：`albums` 分支通过调用 `main` 发布
-
-```text
-向 albums 提交图片 / 修改自用 config.json
-   │  push 触发 albums 分支上的 .github/workflows/publish-albums.yml
-   ▼
-GitHub Actions 可复用工作流（定义在 main）:
-   .github/workflows/publish-from-albums.yml  @ main
-   ├─ actions/checkout ref: main     -> app/     生成器代码、主题、测试
-   ├─ actions/checkout ref: albums   -> content/ 相册、config.json
-   ├─ 在 app/ 运行 main 的 18 个回归测试
-   ├─ python app/build_gallery.py --config content/config.json
-   └─ 部署 content/build_output 到 GitHub Pages → image.gw124.com
-```
-
-- **代码只维护 `main`**：修改生成器、主题、测试、发布流程都只改 `main`；`albums` 不需要合并代码、不需要同步第二份 `build_gallery.py`。
-- **内容只在 `albums`**：相册目录和自用 `config.json` 平铺在 `albums` 根目录。发布时由 Actions 拉取内容后生成静态站；普通访客访问的是构建好的静态页面与图片，**不是每个访客都去调用 GitHub API**，因此没有匿名 API 限流问题。
-- **自动发布**：`albums` 分支持久保留一个很小的 `.github/workflows/publish-albums.yml`，内容为 `uses: gw124/Gallery/.github/workflows/publish-from-albums.yml@main`。它只负责触发，生成器逻辑仍只在 `main` 维护。
-- **部署守卫**：可复用发布流只在 `gw124/Gallery` 运行（`if: github.repository == 'gw124/Gallery'`）；即使 Fork 带有 `albums` 引用，也不会发布到作者站点。
-- **安全阈值**：发布前会检查生成的 `album_*.html` 数量至少为 2，避免 `albums` 内容缺失/配置失效时把单图模板当成正式画廊发布。
-- **并发**：`Actions.yml` 与 `publish-from-albums.yml` 共用 `concurrency: pages`、`cancel-in-progress: false`，后续提交排队，不打断进行中的部署。每张图都入 Git 历史，批量上传建议合并提交；仓库与 Pages 的容量边界见上传设计文档。
-- 手动补发：在 Actions 页选择 **Publish production gallery from albums branch** 运行 `workflow_dispatch`，或在 `main` 本地用 `git worktree`/克隆 `albums` 到某个目录后执行 `python build_gallery.py --config <该目录>/config.json` 预览。
+1. 仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**，自定义域名 `image.gw124.com`。
+2. 生成器代码、相册目录与 `config.json` 都在 `main`。向 `main` 提交后自动运行 `.github/workflows/Actions.yml`。
+3. 流程：Checkout → 安装 Python 依赖 → Python/Node 回归测试 → `python build_gallery.py` → 验证 `build_output` → Upload Pages artifact → Deploy GitHub Pages。
+4. 只有 CI 构建产物 `build_output` 对外托管；源仓库根目录的 `config.json`、脚本和测试不进入构建输出（后台只输出公开的 `admin/config.js`）。
+5. 也可在 Actions 页手动 `workflow_dispatch` 补发。后台管理员每次上传/删除/保存设置会通过 Git Data API 合并为一次 `main` 提交并自动触发同一套构建部署。
 
 ### Fork / 自定义域名注意事项
 
@@ -245,11 +220,11 @@ python build_gallery.py
 ### 功能
 
 - **GitHub 管理员登录**：从 Footer 第二行 `Login` 进入（或直接打开 `/admin/` 点登录）→ GitHub OAuth App → Cloudflare Worker `/callback` 用服务端 Client Secret 换 token → Worker 校验 `ADMIN_USERS` 白名单 → 回到 `/admin/` 后台。支持 refresh token 续期、退出清除本地登录；前端还会核对管理员用户名。已登录时前台 Footer 第二行显示 `Settings` 与 `Exit`，退出后恢复 `Login`；跨标签页通过 storage 事件同步。
-- **上传图片 / 视频**：选已有相册或新建相册，点击或拖拽多个文件，点击「上传并发布」。后台把原文件通过 Git Data API 创建 blob → tree → commit → 更新 `albums` 分支引用，一次提交多个文件；同名自动追加 `-2`、`-3`，不会覆盖已有文件。视频/大图同样走 blob API（普通 Contents API 单文件限制更小）。
-- **发布状态**：提交后页面轮询该提交触发的 Actions run，显示排队、构建部署中、已上线或失败；push 后自动调用 `main` 的发布流，通常 1–2 分钟。
-- **画廊自定义设置**：编辑 `albums/config.json` 的网站标题、页脚名称/链接、版权起始日期或年份、标题/页脚/全局字体、每个相册的封面 URL / 相对路径，保存为一次提交并自动发布；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期。
-- **Footer 第二行设置（参考 HomePage）**：后台可开关第二行公开链接；每条可改名称、URL、xicon 图标（224 个图标弹窗，可按 `github`、`邮箱`、`音乐`、`rocket` 等中英文搜索），可显示/隐藏、上移/下移、删除、添加（最多 50 条），草稿操作与 HomePage 的 Footer 设置一致。保存后写入 `albums/config.json` 的 `footer-social`，前台所有页面页脚同步更新。
-- **字体设置（参考 HomePage）**：后台四个字体区域卡片（网站主标题 / 相册卡片 / 全局正文 / 页脚），每区有「使用专用字体（不采用自定义在线字体）」开关、中文预设下拉、英文数字预设下拉、两个自定义输入框和即时预览。关闭开关后可选预设或输入字体名/Google CSS/字体文件直链；后台会即时加载预设/直链到当前浏览器预览。旧式三个专用字体输入框保留为后备；保存写入 `albums/config.json` 的 `fonts`，构建时输出静态字体栈和所需资源。
+- **上传图片 / 视频**：选已有相册或新建相册，点击或拖拽多个文件，点击「上传并发布」。后台把原文件通过 Git Data API 创建 blob → tree → commit → 更新内容分支引用，一次提交多个文件；同名自动追加 `-2`、`-3`，不会覆盖已有文件。视频/大图同样走 blob API（普通 Contents API 单文件限制更小）。
+- **发布状态**：提交后页面轮询该提交触发的 Actions run，显示排队、构建部署中、已上线或失败；push 后自动触发 `main` 的发布流，通常 1–2 分钟。
+- **画廊自定义设置**：编辑内容分支根目录 `config.json` 的网站标题、页脚名称/链接、版权起始日期或年份、标题/页脚/全局字体、每个相册的封面 URL / 相对路径，保存为一次提交并自动发布；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期。
+- **Footer 第二行设置（参考 HomePage）**：后台可开关第二行公开链接；每条可改名称、URL、xicon 图标（224 个图标弹窗，可按 `github`、`邮箱`、`音乐`、`rocket` 等中英文搜索），可显示/隐藏、上移/下移、删除、添加（最多 50 条），草稿操作与 HomePage 的 Footer 设置一致。保存后写入 `config.json` 的 `footer-social`，前台所有页面页脚同步更新。
+- **字体设置（参考 HomePage）**：后台四个字体区域卡片（网站主标题 / 相册卡片 / 全局正文 / 页脚），每区有「使用专用字体（不采用自定义在线字体）」开关、中文预设下拉、英文数字预设下拉、两个自定义输入框和即时预览。关闭开关后可选预设或输入字体名/Google CSS/字体文件直链；后台会即时加载预设/直链到当前浏览器预览。旧式三个专用字体输入框保留为后备；保存写入 `config.json` 的 `fonts`，构建时输出静态字体栈和所需资源。
 - **媒体管理**：按相册展开已有文件，勾选后删除并发布；只允许删除相册目录下的受支持媒体。
 - **配额与边界**：单图 ≤ 50MB、单视频 ≤ 95MB、每批 ≤ 20 个文件且合计 ≤ 200MB；仅接受生成器支持的媒体扩展名，清理文件名/相册名中的路径分隔符、隐藏目录、保留名。原图仍进入公开 Git 历史，大视频长期建议对象存储。
 
@@ -257,11 +232,11 @@ python build_gallery.py
 
 1. 按 [`cloudflare-worker/gallery-oauth/README.md`](cloudflare-worker/gallery-oauth/README.md) 创建一个 **Gallery 专用 GitHub OAuth App**：Homepage URL `https://image.gw124.com/`，Authorization callback URL `https://image.gw124.com/admin/`。记下 Client ID，生成 Client Secret（只存 Cloudflare）。
 2. 部署 Worker：`cloudflare-worker/gallery-oauth` 下的 `index.js` / `wrangler.toml` 已就绪；`GITHUB_CLIENT_SECRET` 用 `wrangler secret put ...`，普通变量 `GITHUB_CLIENT_ID`、`ALLOWED_ORIGINS=https://image.gw124.com,http://localhost:8000`、`ADMIN_USERS=GWen124`。当前活跃 Worker 为 `https://githb-gallery.gwen.workers.dev`（`/health` 正常，已配置 GitHub OAuth 凭据）；切换正式域名后，它的 `ALLOWED_ORIGINS` 必须包含 `https://image.gw124.com`，对应 GitHub OAuth App 的回调地址也必须改为 `https://image.gw124.com/admin/`。
-3. 在 Gallery 仓库 **Settings → Secrets and variables → Actions → Variables** 配置公开值：`GALLERY_ADMIN_CLIENT_ID`（Gallery OAuth App 的 Client ID）、`GALLERY_ADMIN_WORKER_URL=https://githb-gallery.gwen.workers.dev`、`GALLERY_ADMIN_REDIRECT_URI=https://image.gw124.com/admin/`、`GALLERY_ADMIN_USERS=GWen124`、`GALLERY_CONTENT_BRANCH=albums`。其中 `GALLERY_ADMIN_WORKER_URL`、`GALLERY_ADMIN_REDIRECT_URI=https://image.gw124.com/admin/`、`GALLERY_ADMIN_USERS`、`GALLERY_CONTENT_BRANCH` 已设置；还需补上公开的 `GALLERY_ADMIN_CLIENT_ID`（与 Worker 的 `GITHUB_CLIENT_ID` 配对），并确认 Worker 的 `ALLOWED_ORIGINS` 与 OAuth App 回调均已切到 `.com`。
-4. 重新运行 **Publish production gallery from albums branch**（或向 `albums` 推一次提交）。构建把公开配置注入 `admin/config.js`，登录按钮即可用。
+3. 在 Gallery 仓库 **Settings → Secrets and variables → Actions → Variables** 配置公开值：`GALLERY_ADMIN_CLIENT_ID`（Gallery OAuth App 的 Client ID）、`GALLERY_ADMIN_WORKER_URL=https://githb-gallery.gwen.workers.dev`、`GALLERY_ADMIN_REDIRECT_URI=https://image.gw124.com/admin/`、`GALLERY_ADMIN_USERS=GWen124,SuiYue124,9708281,gw124`、`GALLERY_CONTENT_BRANCH=main`。其中 `GALLERY_ADMIN_WORKER_URL`、`GALLERY_ADMIN_REDIRECT_URI=https://image.gw124.com/admin/`、`GALLERY_ADMIN_USERS`、`GALLERY_CONTENT_BRANCH` 已设置；还需补上公开的 `GALLERY_ADMIN_CLIENT_ID`（与 Worker 的 `GITHUB_CLIENT_ID` 配对），并确认 Worker 的 `ALLOWED_ORIGINS` 与 OAuth App 回调均已切到 `.com`。
+4. 向 `main` 推一次提交，或在 Actions 页手动运行 **Gallery checks and GitHub Pages deploy**。构建把公开配置注入 `admin/config.js`，登录按钮即可用。
 
 > 安全：OAuth scope 为 `public_repo read:user`，允许该管理员 token 读写其账号下所有公开仓库；token 按 HomePage 同款模式存于管理员浏览器 `localStorage`（键 `gallery_admin_github_auth_v1`），退出时清除。Worker 不保存媒体、不持有写入 token。不要引入不可信第三方脚本，不要在不可信设备登录。OAuth 首次会短暂跳转 GitHub 授权页同意一次，回到画廊后台后上传/设置/发布全部在站内完成，无需到 GitHub 做任何文件操作。
-> Fork 用户需配置自己的 OAuth App / Worker / Variables；未配置时后台自动禁用，不影响前台。旧的 PicList/PAT 手动上传仍可作为后备，只写 `albums` 分支。更详细架构与容量边界见 [docs/github-login-upload.md](docs/github-login-upload.md)。
+> Fork 用户需配置自己的 OAuth App / Worker / Variables；未配置时后台自动禁用，不影响前台。旧的 PicList/PAT 手动上传仍可作为后备，提交到内容分支即可。更详细架构与容量边界见 [docs/github-login-upload.md](docs/github-login-upload.md)。
 
 ## 🛠️ 开发
 
@@ -282,7 +257,7 @@ node --check admin/admin.mjs               # 可选：校验后台脚本语法
 
 ## ❓ 常见问题
 
-**构建后网页没有更新？** 作者正式站点看 `albums` 推送触发的 **Publish production gallery from albums branch** 运行；推 `main` 只会做模板校验、不部署。Fork 用户看自己 `main` 的 Actions。浏览器 / CDN 可能有缓存，稍等或强刷；跨年后版权年份需要重新构建。
+**构建后网页没有更新？** 在 Actions 查看 `main` 推送触发的 **Gallery checks and GitHub Pages deploy** 是否成功；后台提交也可在仓库 Actions 中查看同一工作流。浏览器 / CDN 可能有缓存，稍等或强刷；跨年后版权年份需要重新构建。
 
 **可以只给部分相册加序号吗？** 可以。有序号的在前按数值排序，无序号的在后按显示名排序。序号可以跳号。
 

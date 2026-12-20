@@ -1063,7 +1063,7 @@ class GalleryBuilder:
             'adminUsers': admin_users,
             'repoOwner': owner,
             'repoName': repo_name,
-            'contentBranch': os.environ.get('GALLERY_CONTENT_BRANCH', 'albums').strip() or 'albums',
+            'contentBranch': os.environ.get('GALLERY_CONTENT_BRANCH', 'main').strip() or 'main',
         }
 
     def copy_admin_files(self):

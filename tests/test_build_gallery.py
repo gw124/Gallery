@@ -221,7 +221,7 @@ class AdminBuildTests(GalleryTestBase):
         config = json.loads(script.split('window.GALLERY_ADMIN_CONFIG = ', 1)[1].rstrip().rstrip(';'))
         self.assertEqual(config['clientId'], '')
         self.assertEqual(config['workerUrl'], '')
-        self.assertEqual(config['contentBranch'], 'albums')
+        self.assertEqual(config['contentBranch'], 'main')
         self.assertEqual(config['adminUsers'], ['GWen124'])
 
 

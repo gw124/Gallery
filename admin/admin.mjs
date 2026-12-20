@@ -1,7 +1,7 @@
 /**
  * Gallery 站内管理后台（管理员单人使用）。
  * 登录：GitHub OAuth App → Cloudflare Worker 换 token 并校验 ADMIN_USERS（与 HomePage 相同方案）。
- * 上传：浏览器用管理员 token 调用 GitHub Git Data API，把媒体直接提交到 albums 内容分支；
+ * 上传：浏览器用管理员 token 调用 GitHub Git Data API，把媒体直接提交到配置的内容分支（本仓库为 main）；
  *       该分支的 push 自动触发 main 的发布流。全程不需要到 GitHub 网页操作。
  */
 import {
@@ -58,7 +58,7 @@ const OAUTH = {
 const REPO = {
   owner: String(cfg.repoOwner || 'GWen124').trim(),
   name: String(cfg.repoName || 'Gallery').trim(),
-  branch: String(cfg.contentBranch || 'albums').trim(),
+  branch: String(cfg.contentBranch || 'main').trim(),
 };
 const AUTH_STORAGE_KEY = 'gallery_admin_github_auth_v1';
 const STATE_STORAGE_KEY = 'gallery_admin_oauth_state_v1';
@@ -328,7 +328,7 @@ function syncNewAlbumVisibility() {
 }
 
 function formatConfigError(error) {
-  return `读取 albums/config.json 失败：${errorMessage(error)}`;
+  return `读取 ${REPO.branch} 分支的 config.json 失败：${errorMessage(error)}`;
 }
 
 function fillSettingsForm() {
@@ -684,7 +684,7 @@ function setBusy(busy) {
 function renderLibrary() {
   const host = $('albums-library');
   host.textContent = '';
-  if (!state.albums.length) { host.appendChild(el('p', 'muted', 'albums 分支里还没有相册媒体。')); return; }
+  if (!state.albums.length) { host.appendChild(el('p', 'muted', `${REPO.branch} 分支里还没有相册媒体。`)); return; }
   for (const album of state.albums) {
     const details = document.createElement('details');
     const summary = el('summary', '', album.name);
@@ -753,7 +753,7 @@ function setPublishStatus(kind, text) {
 async function watchPublish(commitSha) {
   const seq = ++state.pollSeq;
   const token = state.token;
-  setPublishStatus('publishing', '已提交到 albums 分支，正在等待 GitHub Actions 开始构建…');
+  setPublishStatus('publishing', `已提交到 ${REPO.branch} 分支，正在等待 GitHub Actions 开始构建…`);
   for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS; attempt++) {
     if (seq !== state.pollSeq) return;
     await delay(attempt === 0 ? 1500 : POLL_INTERVAL_MS);
@@ -766,7 +766,7 @@ async function watchPublish(commitSha) {
       if (run.conclusion === 'success') {
         setPublishStatus('success', `✅ 已发布上线\n提交 ${commitSha.slice(0, 7)} 已构建并部署完成，刷新前台画廊即可看到。`);
       } else {
-        setPublishStatus('error', `❌ 发布失败（运行 #${run.id}，${run.conclusion || 'unknown'}）\n提交 ${commitSha.slice(0, 7)} 已进入 albums，但 Actions 构建/部署未成功，请检查发布日志后重试。`);
+        setPublishStatus('error', `❌ 发布失败（运行 #${run.id}，${run.conclusion || 'unknown'}）\n提交 ${commitSha.slice(0, 7)} 已进入 ${REPO.branch}，但 Actions 构建/部署未成功，请检查发布日志后重试。`);
       }
       return;
     }
@@ -867,7 +867,7 @@ async function handleSaveSettings(event) {
 
   setBusy(true);
   try {
-    progress.textContent = '正在保存设置到 albums/config.json…';
+    progress.textContent = `正在保存设置到 ${REPO.branch} 分支 config.json…`;
     const result = await publishCommit({
       token, owner: REPO.owner, repo: REPO.name, branch: REPO.branch,
       message: 'Update gallery settings via Gallery admin',
@@ -892,7 +892,7 @@ async function handleDelete() {
   const paths = checked.map((box) => box.value).filter((path) => allowed.has(path));
   if (!paths.length) { showBanner('没有可删除的媒体文件', 'warn'); return; }
   const totalBytes = checked.reduce((sum, box) => sum + Number(box.dataset.size || 0), 0);
-  if (!window.confirm(`确定删除所选的 ${paths.length} 个媒体吗？\n合计 ${formatBytes(totalBytes)}。\n\n删除会提交到 albums 分支并立即触发重新发布。`)) return;
+  if (!window.confirm(`确定删除所选的 ${paths.length} 个媒体吗？\n合计 ${formatBytes(totalBytes)}。\n\n删除会提交到当前内容分支并立即触发重新发布。`)) return;
   showBanner('');
   let token;
   try { token = await getValidToken(); } catch (error) { explainFailure(error); return; }
@@ -928,7 +928,7 @@ function bindEvents() {
   $('refresh-btn').addEventListener('click', async () => {
     if (state.busy) return;
     setBusy(true);
-    try { await loadWorkspace(); showBanner('已刷新 albums 分支内容', 'info'); }
+    try { await loadWorkspace(); showBanner(`已刷新 ${REPO.branch} 分支内容`, 'info'); }
     catch (error) { explainFailure(error); } finally { setBusy(false); }
   });
   $('footer-second-line-enabled').addEventListener('change', (event) => {

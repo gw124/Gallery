@@ -1,9 +1,7 @@
-name: Template gallery checks and fork Pages deploy
+name: Gallery checks and GitHub Pages deploy
 
-# main 是唯一的长期维护代码分支，也是默认模板分支：只带一张示例图，方便别人 Fork。
-# - 作者原仓库 (gw124/Gallery) 推 main：只跑测试与模板构建校验，不部署，绝不覆盖正式画廊。
-# - Fork 仓库推自己的 main：正常构建并部署自己的模板/画廊。
-# - 作者正式画廊由 albums 内容分支触发 publish-from-albums.yml，在工作流里“调用” main 的生成器来发布。
+# gw124/Gallery 唯一长期维护分支 main：生成器代码、主题、测试与正式相册内容同仓维护。
+# 每次 push 或手动触发：运行生成器 + 管理后台回归测试，构建正式画廊并部署到 image.gw124.com。
 on:
   push:
     branches: [ main ]
@@ -42,7 +40,7 @@ jobs:
           python -m unittest discover -s tests
           node --test tests/admin/*.test.mjs
 
-      - name: Build template gallery
+      - name: Build gallery
         env:
           # 公开配置（GitHub Actions Variables）；未配置时后台页面显示“尚未启用”，前台仍正常构建
           GALLERY_ADMIN_CLIENT_ID: ${{ vars.GALLERY_ADMIN_CLIENT_ID }}
@@ -51,7 +49,7 @@ jobs:
           GALLERY_ADMIN_USERS: ${{ vars.GALLERY_ADMIN_USERS }}
           GALLERY_CONTENT_BRANCH: ${{ vars.GALLERY_CONTENT_BRANCH }}
         run: |
-          echo "构建 main 模板分支（仅示例内容）..."
+          echo "构建 gw124/Gallery 正式画廊..."
           python build_gallery.py
           ls -la build_output/
           ls -la build_output/admin/
@@ -76,14 +74,12 @@ jobs:
           path: './build_output'
 
   deploy:
-    # 只有 Fork 仓库用这个模板工作流部署；作者原仓库的 main 永不部署模板
-    if: github.repository != 'gw124/Gallery'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - name: Deploy template gallery to GitHub Pages
+      - name: Deploy gallery to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

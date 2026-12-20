@@ -24,13 +24,13 @@ GitHub OAuth App ──code──▶ Cloudflare Worker gallery-oauth
   │ 2. Worker 把用户 token 返回给管理员浏览器（仅存本地 localStorage）
   ▼
 浏览器用 token 调 GitHub Git Data API
-  ├─ GET  ref/heads/albums → commit → tree（读取现有相册与 config.json）
+  ├─ GET  ref/heads/main → commit → tree（读取现有相册与 config.json）
   ├─ POST blobs（每个文件 base64，支持大图/视频）
   ├─ POST trees（base_tree + 新增文件 / 删除项 sha:null）
   ├─ POST commits（一个父提交）
-  └─ PATCH refs/heads/albums（force:false；冲突自动基于新头重试）
+  └─ PATCH refs/heads/main（force:false；冲突自动基于新头重试）
   ▼
-albums 分支 push → 自动调用 main 的 publish-from-albums.yml → 构建 → Pages 上线
+main push → Actions.yml 回归测试 → 构建正式画廊 → Pages 上线
   ▼
 /admin/ 轮询该 commit 的 Actions run，显示排队 / 构建部署中 / 已上线 / 失败
 ```
@@ -45,9 +45,9 @@ Worker 源码：`cloudflare-worker/gallery-oauth/index.js`（与 HomePage 同样
 - 相册名清理：仅允许安全的顶层目录名，不允许 `.`、`..`、隐藏目录、`_` 开头保留名、路径分隔符；不能写 `main` 或仓库其它路径。
 - 单图 ≤ 50MB、单视频 ≤ 95MB（GitHub 单文件硬上限 100MB，留出 JSON/base64 余量）、每批 ≤ 20 个文件且合计 ≤ 200MB。
 - 一次上传/一次设置保存/一次删除各自形成**一个 commit**（多文件批处理）。并发提交导致引用更新 422/409 时自动重读分支头重试最多 4 次。
-- 新文件路径 `albums/<相册>/<文件名>`；相册与媒体原样进入 Git，生成器构建时再生成 WebP 缩略图。大视频不转码、不剥离 EXIF。
+- 新文件路径 `main/<相册>/<文件名>`；相册与媒体原样进入 Git，生成器构建时再生成 WebP 缩略图。大视频不转码、不剥离 EXIF。
 
-## 3. 站内自定义设置（写入 `albums/config.json`）
+## 3. 站内自定义设置（写入 `config.json`）
 
 | 后台字段 | config.json | 校验 |
 | --- | --- | --- |
@@ -83,7 +83,7 @@ Worker 源码：`cloudflare-worker/gallery-oauth/index.js`（与 HomePage 同样
 
 ## 4. 媒体管理
 
-按相册展开文件列表（经 Git tree 读取 `albums`），显示类型/名称/大小，可勾选删除并确认。删除只接受树中确有且属受支持媒体的路径，用 Git tree `sha:null` 一次提交全部删除；生成器每次从 `albums` 干净重建，所以旧媒体、旧缩略图与旧页面会消失（Git 历史仍可恢复）。
+按相册展开文件列表（经 Git tree 读取当前内容分支），显示类型/名称/大小，可勾选删除并确认。删除只接受树中确有且属受支持媒体的路径，用 Git tree `sha:null` 一次提交全部删除；生成器每次从内容目录干净重建，所以旧媒体、旧缩略图与旧页面会消失（Git 历史仍可恢复）。
 
 ## 5. 登录与安全模型（与 HomePage 一致的部分与差异）
 
@@ -100,7 +100,7 @@ Worker 源码：`cloudflare-worker/gallery-oauth/index.js`（与 HomePage 同样
 - Git 永久保存历史二进制，仓库此前已有约 168MB 相册；大视频（当前 7 个约 80MB）与大量上传会让 clone、Actions checkout 和 Pages artifact 持续变大。
 - GitHub Pages 建议站点 ≤1GB、月带宽约 100GB（软限制）；单文件 GitHub 硬上限 100MB。GitHub API 有限流（认证后 5000 次/小时）。
 - 若上传量大，建议把原图/视频放 Cloudflare R2 等对象存储 + CDN，后台经 Worker 上传；Git 只保存压缩后的展示图或元数据。当前实现已按 Git Data API/blob 支持大文件，但并未改变 Git 仓库容量本质。
-- 需要真正私密（不公开）的媒体时应使用私有仓库或私有对象存储；当前 `albums` 是公开分支，`main` 干净只是模板隔离。
+- 需要真正私密（不公开）的媒体时应使用私有仓库或私有对象存储；当前 相册保存在公开内容分支（本仓库为 `main`），不是隐私存储。
 
 ## 7. 测试
 

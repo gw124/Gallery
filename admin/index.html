@@ -29,7 +29,7 @@
         <section id="login-view" class="card login-card">
             <h1>管理员登录</h1>
             <p>使用 GitHub 管理员账号授权后，即可在这个页面直接上传图片/视频、修改画廊设置并发布，不需要到 GitHub 网页上操作。</p>
-            <p class="muted">登录只用于确认管理员身份与获得写入 <code>albums</code> 内容分支的权限；图片不会进入 <code>main</code> 代码分支。</p>
+            <p class="muted">登录只用于确认管理员身份与获得写入当前内容分支的权限；本仓库的内容与生成器同在 <code>main</code>，上传会直接生成一次正式发布提交。</p>
             <button type="button" id="login-btn" class="btn btn-primary btn-large">使用 GitHub 登录</button>
             <div id="login-progress" class="muted" aria-live="polite"></div>
         </section>
@@ -68,7 +68,7 @@
                         <input id="file-input" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.bmp,.webp,.tiff,.svg,.mp4,.avi,.mov,.wmv,.flv,.webm,.mkv,.m4v">
                         <span class="drop-icon" aria-hidden="true">⇧</span>
                         <strong>点击选择文件，或把图片 / 视频拖到这里</strong>
-                        <small>原文件会直接保存到 albums 分支；同名文件自动追加 -2、-3，不会覆盖已有媒体。</small>
+                        <small>原文件会直接保存到内容分支；同名文件自动追加 -2、-3，不会覆盖已有媒体。</small>
                     </label>
                     <div id="upload-queue" class="queue"></div>
                     <div class="actions">
@@ -80,14 +80,14 @@
                 <section class="card status-card">
                     <h2>发布状态</h2>
                     <div id="publish-status" class="publish-status idle">尚未在本页面发布内容</div>
-                    <p class="muted">点击上传或保存后，后台会先提交到 <code>albums</code> 分支，再自动调用 <code>main</code> 的发布工作流。通常需要 1–2 分钟完成构建和上线，请不要在上传过程中关闭页面。</p>
+                    <p class="muted">点击上传或保存后，后台会提交到当前内容分支并自动触发 <code>main</code> 的发布工作流。通常需要 1–2 分钟完成构建和上线，请不要在上传过程中关闭页面。</p>
                     <a class="live-link" href="../" target="_blank" rel="noopener">打开前台画廊 ↗</a>
                 </section>
             </div>
 
             <section class="card">
                 <h2>画廊自定义设置</h2>
-                <p class="muted">这里对应 <code>albums/config.json</code>。保存后所有访客看到同一份已发布设置；只改设置不会影响 <code>main</code> 的模板配置。</p>
+                <p class="muted">这里对应内容分支根目录的 <code>config.json</code>。保存后所有访客看到同一份已发布设置；本仓库直接提交到 <code>main</code> 并自动重新构建。</p>
                 <form id="settings-form" novalidate>
                     <div class="settings-grid">
                         <div class="form-row">
