@@ -234,6 +234,7 @@ python build_gallery.py
 - **Footer 第二行设置（参考 HomePage）**：后台可开关第二行公开链接；每条可改名称、URL、xicon 图标（224 个图标弹窗，可按 `github`、`邮箱`、`音乐`、`rocket` 等中英文搜索），可显示/隐藏、上移/下移、删除、添加（最多 50 条），草稿操作与 HomePage 的 Footer 设置一致。保存后写入 `config.json` 的 `footer-social`，前台所有页面页脚同步更新。
 - **字体设置（参考 HomePage）**：后台四个字体区域卡片（网站主标题 / 相册卡片 / 全局正文 / 页脚）全部使用新版在线/自定义字体，每区有中文预设下拉、英文数字预设下拉、两个自定义输入框和即时预览；没有旧式专用字体开关或后备字段。默认 Noto Sans SC + Orbitron，可选预设或输入字体名/Google CSS/字体文件直链；后台会即时加载预设/直链到当前浏览器预览。保存写入 `config.json` 的 `fonts`（仅 `fontA`、`fontB`），构建时输出静态字体栈和所需资源。
 - **媒体管理**：按相册展开已有文件，支持「全选全部媒体」、跨相册批量勾选删除；支持重命名整个相册或单个媒体文件。相册重命名通过 Git 树在同一提交内移动全部已有 blob（不重新上传大文件），并同步迁移 `config.json` 的相册键、封面路径与手动排序；媒体重命名保留原扩展名，引用它的封面也会同步更新，统一自动发布。
+- **内容管理边界**：`assets`、`themes`、`admin`、`tests`、`docs`、`cloudflare-worker` 是程序/资源保留目录，后台内容管理与生成器都不会把它们识别为相册，也不能用这些名称新建或重命名相册；新增内置 favicon 不会误入相册列表。
 - **配额与边界**：单图 ≤ 50MB、单视频 ≤ 95MB、每批 ≤ 20 个文件且合计 ≤ 200MB；仅接受生成器支持的媒体扩展名，清理文件名/相册名中的路径分隔符、隐藏目录、保留名。原图仍进入公开 Git 历史，大视频长期建议对象存储。
 
 ### 一次性配置（必须完成才能登录）
@@ -250,7 +251,7 @@ python build_gallery.py
 
 ```bash
 python build_gallery.py                    # 构建（本地默认后台未启用；可用环境变量配置公开 OAuth 参数）
-python -m unittest discover -s tests -v    # 39 个 Python 回归测试
+python -m unittest discover -s tests -v    # 40 个 Python 回归测试
 node --test tests/admin/*.test.mjs         # 34 个后台 JS 单元测试（Git Data API / 重命名 / 手动排序 / Favicon / 设置 / Footer / 字体）
 node --check themes/simple/enhancements.js # 可选：校验前台脚本语法
 node --check admin/admin.mjs               # 可选：校验后台脚本语法
