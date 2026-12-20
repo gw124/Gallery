@@ -1,13 +1,12 @@
 /**
- * Gallery 自用配置（albums/config.json）的表单映射、校验与规范化。
+ * Gallery 配置（config.json）的表单映射、校验与规范化。
  * 生成器 build_gallery.py 对应支持这些字段；后台不修改 input / output 等部署路径。
+ * 字体全部使用新版在线设置 fonts；旧 title-font / footer-font / global-font 已废弃。
  */
 
 import { footerSocialFromConfig, validateFooterSocial } from './footer-settings.mjs';
 import { siteFontsFromConfig, validateSiteFonts } from './font-settings.mjs';
 
-export const FONT_KEYS = ['title-font', 'footer-font', 'global-font'];
-const FONT_RE = /^[\p{L}\p{N}\s,'"._()\-]+$/u;
 const CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 function isPlainObject(value) {
@@ -66,16 +65,6 @@ export function validateStartYear(value) {
   return String(year);
 }
 
-/** 字体值允许 brand、空（系统字体）或安全的 CSS font-family 栈；拒绝分号/大括号等注入。 */
-export function validateFont(value, label = '字体') {
-  const text = requireText(value, label, { max: 200 });
-  if (!text) return '';
-  if (text !== 'brand' && !FONT_RE.test(text)) {
-    throw new Error(`${label}只能填 brand、留空，或由字体名/引号/逗号组成的 CSS font-family`);
-  }
-  return text;
-}
-
 /** 封面允许 http(s) 地址、// 协议相对地址、相对输出目录的本地路径；拒绝其它协议。 */
 export function validateCover(value) {
   const text = requireText(value, '相册封面', { max: 2048 });
@@ -98,9 +87,6 @@ export function formFromConfig(config) {
     footerLink: typeof config['footer-link'] === 'string' ? config['footer-link'] : '#',
     startDate: config['start-date'] == null ? '' : String(config['start-date']),
     startYear: config['start-year'] == null ? '' : String(config['start-year']),
-    titleFont: typeof config['title-font'] === 'string' ? config['title-font'] : '',
-    footerFont: typeof config['footer-font'] === 'string' ? config['footer-font'] : '',
-    globalFont: typeof config['global-font'] === 'string' ? config['global-font'] : '',
     galleries: JSON.parse(JSON.stringify(galleries)),
     footerSocial: footerSocialFromConfig(config),
     fonts: siteFontsFromConfig(config),
@@ -115,7 +101,7 @@ export function coverForAlbum(config, albumName) {
 
 /**
  * 把后台表单合并回原始配置，保留 input/output 等未编辑字段和未知相册的旧封面。
- * form: { title, footer, footerLink, startDate, startYear, titleFont, footerFont, globalFont, covers: {album: cover} }
+ * form: { title, footer, footerLink, startDate, startYear, covers: {album: cover}, footerSocial, fonts }
  */
 export function applyGallerySettings(original, form) {
   if (!isPlainObject(original)) throw new Error('原始配置无效');
@@ -131,9 +117,10 @@ export function applyGallerySettings(original, form) {
   if (startDate) next['start-date'] = startDate; else delete next['start-date'];
   if (startYear) next['start-year'] = Number(startYear); else delete next['start-year'];
 
-  next['title-font'] = validateFont(form.titleFont ?? '', '标题字体');
-  next['footer-font'] = validateFont(form.footerFont ?? '', '页脚字体');
-  next['global-font'] = validateFont(form.globalFont ?? '', '全局字体');
+  // 旧版内置 Brand / 专用字体配置全部废弃；保存设置时顺便从 config.json 中清理。
+  delete next['title-font'];
+  delete next['footer-font'];
+  delete next['global-font'];
 
   const existing = isPlainObject(next.galleries) ? next.galleries : {};
   const galleries = JSON.parse(JSON.stringify(existing));
@@ -158,7 +145,7 @@ export function applyGallerySettings(original, form) {
   if (form.footerSocial !== undefined) {
     next['footer-social'] = validateFooterSocial(form.footerSocial);
   }
-  // 在线字体设置（参考 HomePage）：四区域 fontA/fontB/useDedicated；旧 title-font 等仍作为专用字体后备保留
+  // 在线字体设置（参考 HomePage）：四区域全部使用新版 fontA/fontB
   if (form.fonts !== undefined) {
     next.fonts = validateSiteFonts(form.fonts);
   }

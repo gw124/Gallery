@@ -109,47 +109,9 @@
                         </div>
                     </div>
 
-                    <details class="advanced-settings" id="legacy-settings">
-                        <summary>
-                            <span class="advanced-icon" aria-hidden="true">⚙</span>
-                            <span class="advanced-copy">
-                                <strong>高级兼容设置</strong>
-                                <small>一般不用改 · 仅供旧版专用字体配置使用</small>
-                            </span>
-                            <span class="advanced-chevron" aria-hidden="true">⌄</span>
-                        </summary>
-                        <div class="advanced-body">
-                            <div class="advanced-intro">
-                                <strong>这几个是旧版字体的后备值，不是必填项。</strong>
-                                <p>只有下方某个字体区域开启「使用专用字体」时，该区域才会改用这里的值：<code>brand</code> = 使用内置 Brand 字体，留空 = 使用系统默认字体，也可以填 CSS 字体栈。想用在线字体或自定义字体，请保持「使用专用字体」关闭，直接在该区域选择即可，无需填写这里。</p>
-                            </div>
-                            <div class="settings-grid legacy-grid">
-                                <div class="form-row">
-                                    <label for="setting-title-font">网站主标题 · 专用后备字体</label>
-                                    <input id="setting-title-font" type="text" maxlength="200" list="font-presets" placeholder="默认 brand">
-                                    <small class="muted">对应顶部大标题；开启主标题专用字体时生效。</small>
-                                </div>
-                                <div class="form-row">
-                                    <label for="setting-global-font">全局正文与相册卡片 · 专用后备字体</label>
-                                    <input id="setting-global-font" type="text" maxlength="200" list="font-presets" placeholder="默认 brand">
-                                    <small class="muted">同时作为相册卡片和全局正文的后备。</small>
-                                </div>
-                                <div class="form-row">
-                                    <label for="setting-footer-font">页脚 · 专用后备字体</label>
-                                    <input id="setting-footer-font" type="text" maxlength="200" list="font-presets" placeholder="默认 brand">
-                                    <small class="muted">对应两行 Footer 的全部文字。</small>
-                                </div>
-                            </div>
-                            <datalist id="font-presets">
-                                <option value="brand"></option>
-                                <option value="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif"></option>
-                            </datalist>
-                        </div>
-                    </details>
-
                     <div class="fonts-online-editor">
-                        <h3>字体设置</h3>
-                        <p class="muted small">四个区域各自独立。默认开启「使用专用字体」，沿用内置 Brand 外观；想换字体时，先关闭该区域的开关，再从预设中选择，或填写字体名称、Google Fonts CSS / 字体文件直链。中文主字体与英文/数字字体可分别设置，预览只作用于当前后台页面，保存并发布后对所有访客生效。</p>
+                        <h3>在线字体设置</h3>
+                        <p class="muted small">四个区域全部使用新版在线/自定义字体，不再使用旧版 Brand 专用字体。默认组合为中文主字体 <strong>Noto Sans SC</strong> 与英文/数字字体 <strong>Orbitron</strong>；每个区域可独立从预设选择，或填写自定义字体名、Google Fonts CSS / 字体文件直链。预览只作用于当前后台页面，保存并发布后对所有访客生效。</p>
                         <div id="fonts-editor" class="fonts-editor"></div>
                     </div>
 

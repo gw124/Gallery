@@ -5,9 +5,24 @@
   "footer": "IMAGE.GW124.COM",
   "footer-link": "https://image.gw124.com",
   "start-date": "2025-10-01",
-  "title-font": "brand",
-  "footer-font": "brand",
-  "global-font": "brand",
+  "fonts": {
+    "header": {
+      "fontA": "Noto Sans SC",
+      "fontB": "Orbitron"
+    },
+    "cards": {
+      "fontA": "Noto Sans SC",
+      "fontB": "Orbitron"
+    },
+    "global": {
+      "fontA": "Noto Sans SC",
+      "fontB": "Orbitron"
+    },
+    "footer": {
+      "fontA": "Noto Sans SC",
+      "fontB": "Orbitron"
+    }
+  },
   "galleries": {
     "Animation": {
       "cover": "https://image.gw124.com/Vertical Background/fd785455-ad22-4c8f-9c0a-5b4154faae8e.jpeg"

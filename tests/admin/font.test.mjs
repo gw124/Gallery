@@ -6,8 +6,6 @@ import {
   GOOGLE_FONT_URLS,
   FONT_REGION_KEYS,
   SYSTEM_FALLBACK,
-  SYSTEM_FONT_STACK,
-  BRAND_FONT_STACK,
   FontValidationError,
   defaultSiteFonts,
   cloneSiteFonts,
@@ -17,7 +15,6 @@ import {
   isFontFileUrl,
   validateSiteFonts,
   siteFontsFromConfig,
-  legacyFontStack,
   getRuntimeFontName,
   buildFontFamilyStack,
   ensurePreviewFontLoaded,
@@ -26,16 +23,16 @@ import { applyGallerySettings, formFromConfig } from '../../admin/lib/settings.m
 
 function fontsWith(overrides = {}) {
   const base = {
-    header: { fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false },
-    cards: { fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false },
-    global: { fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false },
-    footer: { fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false },
+    header: { fontA: 'Noto Sans SC', fontB: 'Orbitron' },
+    cards: { fontA: 'Noto Sans SC', fontB: 'Orbitron' },
+    global: { fontA: 'Noto Sans SC', fontB: 'Orbitron' },
+    footer: { fontA: 'Noto Sans SC', fontB: 'Orbitron' },
   };
   for (const [k, v] of Object.entries(overrides)) base[k] = { ...base[k], ...v };
   return base;
 }
 
-test('字体预设与 HomePage 一致：5 个中文、7 个英文数字，默认全部专用字体保持旧外观', () => {
+test('字体预设与 HomePage 一致：5 个中文、7 个英文数字，默认四区域全部使用新版在线字体', () => {
   assert.deepEqual(CN_FONT_PRESETS.map((x) => x.value), ['Noto Sans SC', 'ZCOOL QingKe HuangYou', 'Ma Shan Zheng', 'LXGW WenKai TC', '']);
   assert.deepEqual(EN_FONT_PRESETS.map((x) => x.value), ['Orbitron', 'Inter', 'Roboto', 'JetBrains Mono', 'Montserrat', 'Poppins', '']);
   assert.equal(Object.keys(GOOGLE_FONT_URLS).length, 10);
@@ -43,7 +40,7 @@ test('字体预设与 HomePage 一致：5 个中文、7 个英文数字，默认
   assert.deepEqual([...FONT_REGION_KEYS], ['header', 'cards', 'global', 'footer']);
   const a = defaultSiteFonts(); const b = defaultSiteFonts();
   for (const key of FONT_REGION_KEYS) {
-    assert.deepEqual(a[key], { fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: true });
+    assert.deepEqual(a[key], { fontA: 'Noto Sans SC', fontB: 'Orbitron' });
     assert.notEqual(a[key], b[key]);
   }
   a.header.fontA = 'X'; assert.equal(b.header.fontA, 'Noto Sans SC');
@@ -77,13 +74,17 @@ test('字体取值识别：预设规范化、Google CSS、字体文件直链与�
   assert.equal(result.global.fontB, 'https://cdn.example.com/fonts/mono.woff2?v=2');
   assert.equal(result.footer.fontA, '');
   assert.equal(result.footer.fontB, '');
+  for (const key of FONT_REGION_KEYS) assert.deepEqual(Object.keys(result[key]), ['fontA', 'fontB']);
 });
 
-test('非法字体值整体拒绝：CSS 注入、危险链接、超长、错误类型与开关', () => {
+test('非法字体值整体拒绝：CSS 注入、危险链接、超长、错误类型；旧开关字段被忽略', () => {
   assert.throws(() => validateSiteFonts(null), FontValidationError);
   assert.throws(() => validateSiteFonts([]), FontValidationError);
   assert.throws(() => validateSiteFonts({}), /字体配置格式无效/);
-  assert.throws(() => validateSiteFonts(fontsWith({ header: { useDedicated: 'yes' } })), /专用字体开关必须是布尔值/);
+  // 旧 useDedicated 字段不再有控制作用，也不会写出到新配置
+  const oldSwitch = validateSiteFonts(fontsWith({ header: { fontA: 'Inter', fontB: 'Inter', useDedicated: true }, footer: { useDedicated: 'garbage' } }));
+  assert.deepEqual(oldSwitch.header, { fontA: 'Inter', fontB: 'Inter' });
+  assert.deepEqual(oldSwitch.footer, { fontA: 'Noto Sans SC', fontB: 'Orbitron' });
   assert.throws(() => validateSiteFonts(fontsWith({ cards: { fontA: 123 } })), /必须是文本/);
   for (const bad of ['Arial; } body { display:none', 'Arial</style>', 'x: url(evil)', 'foo/bar', '字"体', "O'Reilly"]) {
     assert.throws(() => validateSiteFonts(fontsWith({ global: { fontA: bad } })), /不支持的字符/, bad);
@@ -93,14 +94,13 @@ test('非法字体值整体拒绝：CSS 注入、危险链接、超长、错误�
   }
   assert.throws(() => validateSiteFonts(fontsWith({ header: { fontA: 'x'.repeat(501) } })), /过长/);
   try {
-    validateSiteFonts(fontsWith({ header: { fontA: 'bad;' }, footer: { fontB: 'javascript:x.ttf', useDedicated: 'no' } }));
+    validateSiteFonts(fontsWith({ header: { fontA: 'bad;' }, footer: { fontB: 'javascript:x.ttf' } }));
     assert.fail('should throw');
   } catch (error) {
     assert.ok(error instanceof FontValidationError);
     const all = error.issues.join('|');
     assert.match(all, /网站主标题字体中文\/主字体/);
     assert.match(all, /页脚字体英文数字字体/);
-    assert.match(all, /专用字体开关必须是布尔值/);
   }
 });
 
@@ -124,26 +124,24 @@ test('字体栈：英文数字置前、中文回退、系统回退，Google CSS 
   assert.ok(fileStack.includes(`"footer-font-a-`));
   assert.ok(fileStack.indexOf('"Orbitron"') < fileStack.indexOf('"footer-font-a-'));
   assert.equal(buildFontFamilyStack('', '', 'cards'), SYSTEM_FALLBACK.join(', '));
-  assert.equal(legacyFontStack('brand'), BRAND_FONT_STACK);
-  assert.equal(legacyFontStack(''), SYSTEM_FONT_STACK);
-  assert.equal(legacyFontStack("'Segoe UI', Arial, sans-serif"), "'Segoe UI', Arial, sans-serif");
   assert.equal(ensurePreviewFontLoaded('Orbitron', 'header', 'b'), undefined);
 });
 
-test('config.fonts 读取/保存：缺失默认专用字体、合法值规范化、非法值拒绝、旧字段保留', () => {
+test('config.fonts 读取/保存：缺失默认新版在线字体、旧字段忽略并清理、非法值拒绝', () => {
   assert.deepEqual(siteFontsFromConfig({}), defaultSiteFonts());
-  assert.deepEqual(siteFontsFromConfig({ fonts: { header: { fontA: 'x', fontB: 'y', useDedicated: 'bad' } } }), defaultSiteFonts());
-  const valid = fontsWith({ header: { useDedicated: true }, cards: { fontA: 'Inter', fontB: 'Inter' } });
+  assert.deepEqual(siteFontsFromConfig({ 'title-font': 'brand', fonts: { header: { fontA: 'x', fontB: 'y', useDedicated: 'bad' } } }), defaultSiteFonts());
+  const valid = fontsWith({ header: { fontA: 'Inter', fontB: 'Inter' } });
   const original = { input: './', output: './dist', title: 'T', footer: 'F', 'footer-link': 'https://e.test', 'title-font': 'brand', 'footer-font': 'brand', 'global-font': 'brand', fonts: valid };
   const form = formFromConfig(original);
   assert.deepEqual(form.fonts, validateSiteFonts(valid));
-  const base = { title: 'T', footer: 'F', footerLink: 'https://e.test', startDate: '', startYear: '', titleFont: 'brand', footerFont: 'brand', globalFont: 'brand', covers: {} };
-  // 未提交 fonts 时保留原有字段
+  assert.equal('titleFont' in form, false);
+  const base = { title: 'T', footer: 'F', footerLink: 'https://e.test', startDate: '', startYear: '', covers: {} };
+  // 未提交 fonts 时保留原有 fonts；提交时只写 fontA/fontB，清理全部旧字段
   assert.deepEqual(applyGallerySettings(original, base).fonts, valid);
-  const nextFonts = fontsWith({ global: { fontA: '幼圆', fontB: 'Georgia' }, footer: { useDedicated: true } });
+  const nextFonts = fontsWith({ global: { fontA: '幼圆', fontB: 'Georgia' }, footer: { fontA: 'LXGW WenKai TC', fontB: 'JetBrains Mono' } });
   const next = applyGallerySettings(original, { ...base, fonts: nextFonts });
-  assert.deepEqual(next.fonts.global, { fontA: '幼圆', fontB: 'Georgia', useDedicated: false });
-  assert.equal(next.fonts.footer.useDedicated, true);
-  assert.equal(next['title-font'], 'brand'); assert.equal(next['global-font'], 'brand');
+  assert.deepEqual(next.fonts.global, { fontA: '幼圆', fontB: 'Georgia' });
+  assert.deepEqual(next.fonts.footer, { fontA: 'LXGW WenKai TC', fontB: 'JetBrains Mono' });
+  assert.equal('title-font' in next, false); assert.equal('global-font' in next, false); assert.equal('footer-font' in next, false);
   assert.throws(() => applyGallerySettings(original, { ...base, fonts: fontsWith({ header: { fontA: 'Arial; color:red' } }) }), FontValidationError);
 });

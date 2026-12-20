@@ -3,7 +3,7 @@
  *
  * 字体、页脚内容和版权年份由构建器直接写入 HTML，本脚本不读取运行时配置。
  * 这里只负责：
- *   1. 视口自适应分页（按列 × 行填满一屏，不产生整页纵向滚动）
+ *   1. 一屏分页：固定每页 6 项（桌面 3 列×2 行，手机/平板 2 列×3 行），整页不滚动
  *   2. 媒体详情页的“复制链接”
  *   3. 根据本地登录状态在 Footer 第二行切换 Login / Settings / Exit（与 HomePage 一致）
  */
@@ -30,20 +30,14 @@
     var GALLERY_AUTH_KEY = 'gallery_admin_github_auth_v1';
     var GALLERY_OAUTH_STATE_KEY = 'gallery_admin_oauth_state_v1';
 
-    // ---------------------------------------------------------------- 自适应单页分页
-    // 整个画廊按“列 × 行”填满一个视口；每页数量随宽高变化，不产生整页上下滚动。
+    // ---------------------------------------------------------------- 一屏分页
+    // 整个画廊固定在一个视口内；每页固定 6 项：桌面 3 列×2 行，平板/手机 2 列×3 行。
+    var PAGE_SIZE = 6;
+
     function computePageLayout() {
         var width = window.innerWidth || document.documentElement.clientWidth || 1280;
-        var height = window.innerHeight || document.documentElement.clientHeight || 800;
-        var cols;
-        if (width >= 1000) cols = 3;
-        else if (width >= 360) cols = 2;
-        else cols = 1;
-
-        var rows;
-        if (cols === 3) rows = height >= 800 ? 3 : (height >= 600 ? 2 : 1);
-        else if (cols === 2) rows = height >= 900 ? 4 : (height >= 720 ? 3 : (height >= 520 ? 2 : 1));
-        else rows = height >= 720 ? 4 : (height >= 520 ? 3 : (height >= 380 ? 2 : 1));
+        var cols = width >= 1000 ? 3 : 2;
+        var rows = Math.ceil(PAGE_SIZE / cols);
         return { cols: cols, rows: rows };
     }
 
@@ -163,11 +157,9 @@
         this.currentPage = Math.max(1, Math.min(this.totalPages, page));
         var startIndex = (this.currentPage - 1) * this.itemsPerPage;
         var endIndex = Math.min(startIndex + this.itemsPerPage, this.totalItems);
-        var visibleCount = endIndex - startIndex;
 
-        // 最后不满一页时只占用实际需要的行数，剩余卡片仍填满可视区域；不会把页面撑高
-        var activeRows = Math.max(1, Math.min(this.rows, Math.ceil(visibleCount / this.cols)));
-        this.grid.style.setProperty('--gallery-rows-active', String(activeRows));
+        // 不满一页时保持与满页相同的行高与卡片尺寸，避免最后几项被异常拉伸
+        this.grid.style.setProperty('--gallery-rows-active', String(this.rows));
 
         this.albums.forEach(function (album, index) {
             album.style.display = (index >= startIndex && index < endIndex) ? '' : 'none';

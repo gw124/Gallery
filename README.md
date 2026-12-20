@@ -17,14 +17,14 @@
 
 - **相册自动发现**：输入目录下的顶层文件夹就是一个相册，图片与视频可混合展示。
 - **相册序号排序**：`01-精选`、`02-最新` 可按序号置顶，页面只显示 `精选`、`最新`。
-- **一屏一页（全视口 App Shell）**：`html/body` 固定为一个视口（`100dvh`，`overflow:hidden`），页眉、内容区、分页与两行 Footer 始终同时可见，不再需要上下滚动整页。列表按当前视口自动选择“列 × 行”：桌面 3 列（高度 ≥800 三行=每页9项，600–799 两行=6项）；平板/手机 2 列（高度 ≥900 四行=8项，720–899 三行=6项，520–719 两行=4项）；<360px 1 列。页数变化或设备旋转时自动重算并保留当前首个可见项。页码很多时显示首尾 + 当前页附近窗口和省略号，控件不挤压内容。相册详情/媒体详情的图片视频也按剩余视口等比缩放，复制按钮、详情与 Footer 同一屏可见。**没有 JS 时**自动降级为原来的普通纵向滚动、完整列表，不会裁切内容；分页信息由 JS 按真实数据生成，无硬编码假数据。
+- **一屏一页 · 每页固定 6 个相册（全视口 App Shell）**：`html/body` 固定为一个视口（`100dvh`，`overflow:hidden`），页眉、内容区、分页与两行 Footer 始终同时可见，不再整页上下滚动。列表每页固定 **6 项**：桌面宽度 ≥1000px 为 **3 列 × 2 行**，平板/手机为 **2 列 × 3 行**，缩略图和文字随卡片等比缩放；不足 6 项时保持同样的卡片尺寸，不拉伸。窗口缩放或旋转时自动重算列数并保留当前首个可见项；页码很多时显示首尾 + 当前页附近窗口和省略号。相册详情/媒体详情的图片视频也按剩余视口等比缩放，复制按钮、详情与 Footer 同一屏可见。**没有 JS 时**自动降级为原来的普通纵向滚动、完整列表，不会裁切内容；分页信息由 JS 按真实数据生成，无硬编码假数据。
 - **缩略图**：构建时用 Pillow 为栅格图片生成最长边 800px 的 WebP 预览，列表页不再直接加载 8K 原图；详情页仍展示原图。
 - **自定义封面**：每个相册可配置远程 URL 或相对输出目录的本地封面。
 - **字体与 HomePage 风格两行页脚**：第一行 `Copyright © 年份 网站名 • Powered by Wen`；第二行公开社交链接（内置与 HomePage 相同的 Github / Blog / Email / Telegram 默认值，带 224 个同源 xicon 图标）。字体栈、页脚、版权年份在**构建期**直接写入 HTML，不再由浏览器读取 `config.json` 二次渲染；后台可增删、隐藏、排序第二行链接并选择图标。
 第二行还是管理入口：未登录显示 `Login`，点击直接走 `/admin/?login=1` → GitHub OAuth；登录后自动切换为 `Settings`（进入后台）与 `Exit`（退出清除本地登录），与 HomePage 一致。
 - **一键复制媒体链接**：使用 `document.baseURI` 解析相对路径，部署在 `https://user.github.io/Gallery/` 这类子路径下也能复制出正确地址。
 - **安全输出**：配置、相册名、文件名写入 HTML 前统一转义；URL 中相册名和文件名逐段百分号编码；页面文件名只使用安全字符，重名 / 含特殊字符的相册自动改用稳定哈希命名。
-- **HomePage 风格在线字体（后台可配）**：`header` 网站主标题、`cards` 相册卡片、`global` 全局正文、`footer` 页脚四个区域，每个区域独立「使用专用字体」开关 + 中文/主字体 `fontA` + 英文/数字 `fontB`。内置 5 个中文字体 / 7 个英文数字 Google Fonts 预设（Noto Sans SC、Orbitron、Inter、Roboto、JetBrains Mono 等），也支持已安装自定义字体名、Google Fonts CSS 链接、`.ttf/.woff/.woff2/.otf` 直链。后台实时预览；构建时把最终 font-family 栈、Google Fonts `<link>`、字体文件 `@font-face` 静态写入每个页面，访客无需 JS 拉字体配置。未配置 `fonts` 时全部沿用旧 `title-font/footer-font/global-font` 专用字体，保持原外观。
+- **全部使用新版在线字体（后台可配）**：`header` 网站主标题、`cards` 相册卡片、`global` 全局正文、`footer` 页脚四个区域全部使用新版在线/自定义字体，每个区域独立配置中文/主字体 `fontA` + 英文/数字 `fontB`。默认组合为 **Noto Sans SC + Orbitron**；内置 5 个中文字体 / 7 个英文数字 Google Fonts 预设（Noto Sans SC、Orbitron、Inter、Roboto、JetBrains Mono 等），也支持已安装自定义字体名、Google Fonts CSS 链接、`.ttf/.woff/.woff2/.otf` 直链。后台实时预览；构建时把最终 font-family 栈、Google Fonts `<link>`、字体文件 `@font-face` 静态写入每个页面，访客无需 JS 拉字体配置。旧版内置 Brand 字体、专用字体开关和 `title-font/footer-font/global-font` 字段已彻底废弃并忽略。
 - **纯静态托管**：输出只有 HTML / CSS / JS / 字体 / 媒体 / 缩略图，可部署到 GitHub Pages、Netlify、Vercel、对象存储或任意静态服务器。
 - **站内管理后台（可选，`/admin/`）**：参考 HomePage 的 GitHub OAuth Worker 方案，管理员在画廊自己的网页登录后可直接上传图片/视频、删除媒体、修改标题/页脚/版权/字体/相册封面并发布。上传通过 GitHub Git Data API 提交到配置的内容分支，自动触发部署；本仓库直接提交到 `main`，不需要到 GitHub 网页上操作。
 
@@ -105,12 +105,15 @@ Gallery/
   "input": "./",
   "output": "./build_output",
   "title": "Image Gallery",
-  "footer": "IMAGE.GW124.TOP",
+  "footer": "IMAGE.GW124.COM",
   "footer-link": "https://image.gw124.com",
   "start-date": "2025-10-01",
-  "title-font": "brand",
-  "footer-font": "brand",
-  "global-font": "brand",
+  "fonts": {
+    "header": { "fontA": "Noto Sans SC", "fontB": "Orbitron" },
+    "cards": { "fontA": "Noto Sans SC", "fontB": "Orbitron" },
+    "global": { "fontA": "Noto Sans SC", "fontB": "Orbitron" },
+    "footer": { "fontA": "Noto Sans SC", "fontB": "Orbitron" }
+  },
   "galleries": {
     "01-精选作品": {
       "cover": "https://example.com/featured-cover.jpg"
@@ -131,16 +134,15 @@ Gallery/
 | `footer-link` | string | 页脚链接；仅允许 `http(s)`、`mailto` 或无协议相对地址，其余回退 `#` | `#` |
 | `start-date` | string / 数字 | 版权起始日期，支持 `YYYY-MM-DD`、`YYYY/MM/DD`、`YYYY.MM.DD`、`YYYY` | 空（仅当前年份） |
 | `start-year` | 数字 / 数字字符串 | 版权起始年份；`start-date` 有效时优先使用它 | 空 |
-| `title-font` / `footer-font` / `global-font` | string | `brand` 使用内置 Brand 字体；空值使用系统字体栈；其他值作为 CSS `font-family` 值原样输出 | 空（系统字体栈） |
-| `fonts` | object | 在线字体四区域设置：`header` / `cards` / `global` / `footer`，每项 `{fontA, fontB, useDedicated}`；`useDedicated:true` 回退旧 `title-font` / `global-font`（卡片与全局）/ `footer-font`；`false` 使用 `fontB` 英文数字优先 + `fontA` 中文/主字体 + 系统中文字体回退 | 缺失时四区域全部专用字体 |
+| `fonts` | object | 新版在线字体四区域设置：`header` / `cards` / `global` / `footer`，每项 `{fontA, fontB}`；始终使用 `fontB` 英文/数字优先 + `fontA` 中文/主字体 + 系统中文字体回退。旧 `useDedicated` 与 `title-font/footer-font/global-font` 已废弃并被忽略 | 四区域均为 Noto Sans SC + Orbitron |
 | `galleries` | object | 相册封面配置，键为完整文件夹名 | `{}` |
 | `footer-social` | object | HomePage 风格页脚第二行：`{"secondLineEnabled": true, "links": [{"name","url","icon","enabled"}]}`，最多 50 条；未设置时使用内置默认社交链接，`links: []` 则不显示公开链接 | 默认启用 + HomePage 四个社交链接 |
 
 说明：
 
 - 字体、页脚、版权年份在构建时计算并写入 HTML；`config.json` 不再复制到输出目录，也不建议放进任何机密（将来即使加入上传配置，密钥也不要写在会被提交到仓库的文件里）。
-- 旧式专用字体 `title-font/footer-font/global-font`：`brand` 使用内置 `assets/fonts/brand.ttf`；空值使用系统字体栈；其他值作为 CSS `font-family` 原样输出。它们是新版 `fonts` 各区域勾选「使用专用字体」时的后备（站点主标题→`title-font`，相册卡片/全局正文→`global-font`，页脚→`footer-font`）。
-- 在线字体 `fonts`：预设名大小写不敏感规范化；`fontB` 英文/数字放在字体栈最前，随后 `fontA`，最后回退 PingFang SC / Microsoft YaHei 等系统字体。自定义已安装字体名只允许字母数字中文与空格 `_.-`；URL 只允许 `fonts.googleapis.com/css` 或扩展名为 `.ttf/.woff/.woff2/.otf` 的直链，拒绝引号、分号、大括号、空白、`< >`、反斜杠等注入字符；非法值生成器忽略并回退，后台保存会整体拒绝并提示。Google Fonts 与远程字体文件由访客浏览器加载，离线/被墙时自动回退系统字体；默认全专用字体不产生任何外部字体请求。
+- 旧版 `title-font/footer-font/global-font` 与 `useDedicated` 已彻底移除：生成器不再读取这些字段，后台保存时会从 `config.json` 清理，内置 `assets/fonts/brand.ttf` 已从仓库和构建输出删除。
+- 在线字体 `fonts`：预设名大小写不敏感规范化；`fontB` 英文/数字放在字体栈最前，随后 `fontA`，最后回退 PingFang SC / Microsoft YaHei 等系统字体。自定义已安装字体名只允许字母数字中文与空格 `_.-`；URL 只允许 `fonts.googleapis.com/css` 或扩展名为 `.ttf/.woff/.woff2/.otf` 的直链，拒绝引号、分号、大括号、空白、`< >`、反斜杠等注入字符；非法值生成器忽略并回退，后台保存会整体拒绝并提示。Google Fonts 与远程字体文件由访客浏览器加载；默认四区域为 Noto Sans SC + Orbitron，因此正常构建会包含这两个 Google Fonts 样式表链接，离线或被墙时仍由字体栈中的系统中文字体/通用无衬线自动回退。
 - 版权年份非法或晚于当前年份时只打印警告：非法值回退到下一个可用配置 / 当前年份，未来年份按当前年份显示。页面是静态的，跨年后重新构建即可更新范围。
 - `cover` 为 `http(s)://` 时直接使用；以 `/` 开头的本地路径会去掉开头的 `/`；其他协议（如 `javascript:`）会被忽略。未配置封面时使用相册第一个媒体（视频或无可用图时显示占位图）。
 - 配置的远程封面不会被缩略图化，默认配置里的封面仍指向线上原图；如果在意首屏体积，可把 `cover` 改成较小图片或移除该配置以使用自动生成的缩略图。
@@ -222,9 +224,9 @@ python build_gallery.py
 - **GitHub 管理员登录**：从 Footer 第二行 `Login` 进入（或直接打开 `/admin/` 点登录）→ GitHub OAuth App → Cloudflare Worker `/callback` 用服务端 Client Secret 换 token → Worker 校验 `ADMIN_USERS` 白名单 → 回到 `/admin/` 后台。支持 refresh token 续期、退出清除本地登录；前端还会核对管理员用户名。已登录时前台 Footer 第二行显示 `Settings` 与 `Exit`，退出后恢复 `Login`；跨标签页通过 storage 事件同步。
 - **上传图片 / 视频**：选已有相册或新建相册，点击或拖拽多个文件，点击「上传并发布」。后台把原文件通过 Git Data API 创建 blob → tree → commit → 更新内容分支引用，一次提交多个文件；同名自动追加 `-2`、`-3`，不会覆盖已有文件。视频/大图同样走 blob API（普通 Contents API 单文件限制更小）。
 - **发布状态**：提交后页面轮询该提交触发的 Actions run，显示排队、构建部署中、已上线或失败；push 后自动触发 `main` 的发布流，通常 1–2 分钟。
-- **画廊自定义设置**：编辑内容分支根目录 `config.json` 的网站标题、页脚名称/链接、版权起始日期或年份、标题/页脚/全局字体、每个相册的封面 URL / 相对路径，保存为一次提交并自动发布；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期。
+- **画廊自定义设置**：编辑内容分支根目录 `config.json` 的网站标题、页脚名称/链接、版权起始年份、四个区域的在线字体、每个相册的封面 URL / 相对路径，保存为一次提交并自动发布；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期；旧字体字段保存时自动清理。
 - **Footer 第二行设置（参考 HomePage）**：后台可开关第二行公开链接；每条可改名称、URL、xicon 图标（224 个图标弹窗，可按 `github`、`邮箱`、`音乐`、`rocket` 等中英文搜索），可显示/隐藏、上移/下移、删除、添加（最多 50 条），草稿操作与 HomePage 的 Footer 设置一致。保存后写入 `config.json` 的 `footer-social`，前台所有页面页脚同步更新。
-- **字体设置（参考 HomePage）**：后台四个字体区域卡片（网站主标题 / 相册卡片 / 全局正文 / 页脚），每区有「使用专用字体（不采用自定义在线字体）」开关、中文预设下拉、英文数字预设下拉、两个自定义输入框和即时预览。关闭开关后可选预设或输入字体名/Google CSS/字体文件直链；后台会即时加载预设/直链到当前浏览器预览。旧式三个专用字体输入框保留为后备；保存写入 `config.json` 的 `fonts`，构建时输出静态字体栈和所需资源。
+- **字体设置（参考 HomePage）**：后台四个字体区域卡片（网站主标题 / 相册卡片 / 全局正文 / 页脚）全部使用新版在线/自定义字体，每区有中文预设下拉、英文数字预设下拉、两个自定义输入框和即时预览；没有旧式专用字体开关或后备字段。默认 Noto Sans SC + Orbitron，可选预设或输入字体名/Google CSS/字体文件直链；后台会即时加载预设/直链到当前浏览器预览。保存写入 `config.json` 的 `fonts`（仅 `fontA`、`fontB`），构建时输出静态字体栈和所需资源。
 - **媒体管理**：按相册展开已有文件，勾选后删除并发布；只允许删除相册目录下的受支持媒体。
 - **配额与边界**：单图 ≤ 50MB、单视频 ≤ 95MB、每批 ≤ 20 个文件且合计 ≤ 200MB；仅接受生成器支持的媒体扩展名，清理文件名/相册名中的路径分隔符、隐藏目录、保留名。原图仍进入公开 Git 历史，大视频长期建议对象存储。
 
@@ -253,7 +255,7 @@ node --check admin/admin.mjs               # 可选：校验后台脚本语法
 - 站内后台：`admin/index.html`、`admin/admin.mjs`、`admin/lib/github.mjs`（Git Data API / 媒体路径）、`admin/lib/settings.mjs`（自定义设置校验）、`admin/lib/footer-settings.mjs`（Footer 链接校验 / 默认值 / 图标搜索）、`admin/lib/font-settings.mjs`（HomePage 同源字体预设/校验/字体栈/预览加载）；`admin/config.js` 只由构建生成，不在源码里保存真实配置。
 - 页脚图标：`assets/icons/footer-icons.json`（HomePage 同源 @vicons/fa 224 个图标 + 220 组中文别名，CC BY 4.0；生成器内联到前台 HTML，后台弹窗读取同一份 JSON）。
 - OAuth Worker：`cloudflare-worker/gallery-oauth/index.js`、`wrangler.toml`、`README.md`
-- 测试：`tests/test_build_gallery.py`（版权年份、转义与 URL 编码、碰撞、空画廊、缩略图、失败传播、输出目录保护、分页标记、后台配置注入、HomePage 风格 Footer、在线字体预设链接/字体文件 @font-face/混合专用字体/注入防护/旧配置兼容等）；`tests/admin/*.test.mjs`（媒体类型/大小、路径清理、Git Data API 提交与重试、设置校验、Footer 校验/默认值/排序字段、224 图标库安全检查、字体预设/值校验/字体栈/FNV 命名/保存合并等）。
+- 测试：`tests/test_build_gallery.py`（版权年份、转义与 URL 编码、碰撞、空画廊、缩略图、失败传播、输出目录保护、分页标记、后台配置注入、HomePage 风格 Footer、在线默认字体/预设链接/自定义字体文件 @font-face/注入防护/废弃旧字体字段清理/每页6项一屏分页等）；`tests/admin/*.test.mjs`（媒体类型/大小、路径清理、Git Data API 提交与重试、设置校验、Footer 校验/默认值/排序字段、224 图标库安全检查、字体预设/值校验/字体栈/FNV 命名/保存合并等）。
 
 ## ❓ 常见问题
 
@@ -263,7 +265,7 @@ node --check admin/admin.mjs               # 可选：校验后台脚本语法
 
 **为什么页面里的日期是构建当天？** 列表与详情页显示的日期取自文件 mtime。GitHub Actions 检出新副本时 mtime 会变成检出时间，因此 CI 部署后显示的是检出 / 构建时间而不是原始拍摄或上传时间；本地构建显示本地文件时间。需要保留真实日期时应以 EXIF、提交记录或单独元数据为准（当前版本未实现）。
 
-**如何修改主题颜色 / 布局 / 字体？** 颜色与布局编辑 `themes/simple/style.css`；字体日常请在 `/admin/` 的字体设置里改（四个区域各自的专用字体开关与中英文在线字体），保存后自动发布。`enhancements.js` 负责一屏一页的自适应分页（`computePageLayout` / CSS 变量 `--gallery-cols`、`--gallery-rows-active`）、复制链接以及按本地登录状态切换 Footer 第二行 `Login / Settings / Exit`，不会重写字体或页脚内容。若要恢复整页纵向滚动，可去掉脚本添加的 `html.gallery-viewport-ready` 对应 CSS 覆盖层。
+**如何修改主题颜色 / 布局 / 字体？** 颜色与布局编辑 `themes/simple/style.css`；字体日常请在 `/admin/` 的字体设置里改（四个区域全部使用新版在线/自定义字体，默认 Noto Sans SC + Orbitron），保存后自动发布。`enhancements.js` 负责一屏一页分页（`PAGE_SIZE = 6`、`computePageLayout()` / CSS 变量 `--gallery-cols`、`--gallery-rows-active`）、复制链接以及按本地登录状态切换 Footer 第二行 `Login / Settings / Exit`，不会重写字体或页脚内容。若要恢复整页纵向滚动，可去掉脚本添加的 `html.gallery-viewport-ready` 对应 CSS 覆盖层。
 
 ## 📄 许可证
 

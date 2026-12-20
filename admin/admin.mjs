@@ -41,7 +41,6 @@ import {
   EN_FONT_PRESETS,
   defaultSiteFonts,
   cloneSiteFonts,
-  legacyFontStack,
   matchFontPreset,
   buildFontFamilyStack,
   ensurePreviewFontLoaded,
@@ -86,11 +85,12 @@ const state = {
 
 // Gallery 实际存在的四个字体区域；参考 HomePage 的五个区域（品牌栏/副标题在 Gallery 中不存在）。
 const FONT_REGION_META = [
-  { key: 'header', title: '网站主标题字体', note: '顶部大标题。内置专用字体默认使用 Brand；关闭开关后可自定义中英文在线字体', legacyInput: 'setting-title-font', preview: 'Image Gallery · Orbitron 0123456789 · 中文标题预览' },
-  { key: 'cards', title: '相册卡片字体', note: '首页 / 相册页的相册名称与媒体计数；开启专用时沿用「全局正文与相册卡片」的后备字体', legacyInput: 'setting-global-font', preview: '精选作品 · 110 Photos · 0123456789' },
-  { key: 'global', title: '全局正文字体', note: '页面正文、面包屑、日期与说明文字；专用后备值位于上方高级兼容设置', legacyInput: 'setting-global-font', preview: '正文预览 Hello World 0123456789 · 简洁现代的画廊' },
-  { key: 'footer', title: '页脚字体', note: '两行页脚的全部文字，包括版权、Powered by 与社交链接；可单独使用专用后备字体', legacyInput: 'setting-footer-font', preview: 'Copyright © 2025-2026 · Github Blog Email 0123456789' },
+  { key: 'header', title: '网站主标题字体', note: '顶部大标题；使用新版在线字体，可分别选择中文主字体与英文/数字字体', preview: 'Image Gallery · Orbitron 0123456789 · 中文标题预览' },
+  { key: 'cards', title: '相册卡片字体', note: '首页 / 相册页的相册名称与媒体计数；独立于全局正文字体设置', preview: '精选作品 · 110 Photos · 0123456789' },
+  { key: 'global', title: '全局正文字体', note: '页面正文、面包屑、日期与说明文字；使用新版在线字体', preview: '正文预览 Hello World 0123456789 · 简洁现代的画廊' },
+  { key: 'footer', title: '页脚字体', note: '两行页脚的全部文字，包括版权、Powered by 与社交链接；独立配置在线字体', preview: 'Copyright © 2025-2026 · Github Blog Email 0123456789' },
 ];
+
 
 const $ = (id) => document.getElementById(id);
 
@@ -340,9 +340,6 @@ function fillSettingsForm() {
   const copyrightSource = String(form.startDate || form.startYear || '').trim();
   const copyrightYear = copyrightSource.match(/^(\d{4})/);
   $('setting-start-date').value = copyrightYear ? copyrightYear[1] : '';
-  $('setting-title-font').value = form.titleFont;
-  $('setting-footer-font').value = form.footerFont;
-  $('setting-global-font').value = form.globalFont;
   state.fontsDraft = cloneSiteFonts(form.fonts || defaultSiteFonts());
   renderFontsEditor();
   const social = form.footerSocial || defaultFooterSocial();
@@ -358,20 +355,9 @@ function refreshFontPreview(regionKey, preview) {
   const cfg = state.fontsDraft[regionKey];
   const meta = FONT_REGION_META.find((item) => item.key === regionKey);
   if (!cfg || !meta) return;
-  if (cfg.useDedicated) {
-    // 专用字体回退旧配置：标题、页脚各自独立；卡片/全局共用 global-font
-    preview.style.fontFamily = legacyFontStack($(meta.legacyInput).value);
-    return;
-  }
   ensurePreviewFontLoaded(cfg.fontA, regionKey, 'a');
   ensurePreviewFontLoaded(cfg.fontB, regionKey, 'b');
   preview.style.fontFamily = buildFontFamilyStack(cfg.fontA, cfg.fontB, regionKey);
-}
-
-function refreshAllFontPreviews() {
-  document.querySelectorAll('#fonts-editor [data-font-preview]').forEach((preview) => {
-    refreshFontPreview(preview.dataset.fontPreview, preview);
-  });
 }
 
 function renderFontsEditor() {
@@ -381,7 +367,7 @@ function renderFontsEditor() {
   for (const meta of FONT_REGION_META) {
     const key = meta.key;
     const cfg = state.fontsDraft[key];
-    const row = el('div', `font-region${cfg.useDedicated ? ' is-dedicated' : ''}`);
+    const row = el('div', 'font-region');
     row.dataset.fontRegion = key;
 
     const head = el('div', 'font-region-head');
@@ -389,16 +375,6 @@ function renderFontsEditor() {
     title.appendChild(el('strong', '', meta.title));
     title.appendChild(el('span', '', meta.note));
     head.appendChild(title);
-
-    const toggleLabel = el('label', `dedicated-toggle${cfg.useDedicated ? ' checked' : ''}`);
-    const dedicated = document.createElement('input');
-    dedicated.type = 'checkbox'; dedicated.checked = cfg.useDedicated; dedicated.disabled = state.busy;
-    dedicated.setAttribute('aria-label', `${meta.title}：使用专用字体`);
-    toggleLabel.appendChild(dedicated);
-    const track = el('span', 'dedicated-track'); track.appendChild(el('span', 'dedicated-thumb'));
-    toggleLabel.appendChild(track);
-    toggleLabel.appendChild(el('span', 'dedicated-text', '使用专用字体（默认 Brand）'));
-    head.appendChild(toggleLabel);
     row.appendChild(head);
 
     const grid = el('div', 'font-pair-grid');
@@ -408,7 +384,7 @@ function renderFontsEditor() {
       const custom = el('option', '', '当前为自定义（见下方输入框）'); custom.value = '__custom__'; custom.disabled = true; select.appendChild(custom);
       for (const preset of presets) { const option = el('option', '', preset.label); option.value = preset.value; select.appendChild(option); }
       select.value = matchFontPreset(cfg[field], presets);
-      select.disabled = state.busy || cfg.useDedicated;
+      select.disabled = state.busy;
       return select;
     };
     const cnSelect = makePresetSelect(CN_FONT_PRESETS, 'fontA', `${meta.title}：快速选择中文字体`);
@@ -420,7 +396,7 @@ function renderFontsEditor() {
       input.type = 'text'; input.className = 'font-control'; input.maxLength = 500;
       input.value = cfg[field]; input.placeholder = placeholder; input.autocomplete = 'off'; input.spellcheck = false;
       input.setAttribute('aria-label', label);
-      input.disabled = state.busy || cfg.useDedicated;
+      input.disabled = state.busy;
       return input;
     };
     const aInput = makeTextInput('fontA', '自定义中文字体名，或 Google Fonts CSS / 字体文件直链', `${meta.title}：中文字体名或直链`);
@@ -433,8 +409,6 @@ function renderFontsEditor() {
     row.appendChild(preview);
     host.appendChild(row);
 
-    const controls = [cnSelect, enSelect, aInput, bInput];
-    const syncDisabled = () => { controls.forEach((control) => { control.disabled = state.busy || cfg.useDedicated; }); };
     cnSelect.addEventListener('change', () => {
       if (!CN_FONT_PRESETS.some((preset) => preset.value === cnSelect.value)) return;
       cfg.fontA = cnSelect.value; aInput.value = cnSelect.value; refreshFontPreview(key, preview);
@@ -445,13 +419,6 @@ function renderFontsEditor() {
     });
     aInput.addEventListener('input', () => { cfg.fontA = aInput.value; refreshFontPreview(key, preview); });
     bInput.addEventListener('input', () => { cfg.fontB = bInput.value; refreshFontPreview(key, preview); });
-    dedicated.addEventListener('change', () => {
-      cfg.useDedicated = dedicated.checked;
-      row.classList.toggle('is-dedicated', cfg.useDedicated);
-      toggleLabel.classList.toggle('checked', cfg.useDedicated);
-      syncDisabled();
-      refreshFontPreview(key, preview);
-    });
     refreshFontPreview(key, preview);
   }
 }
@@ -670,12 +637,7 @@ function updateActionButtons() {
   document.querySelectorAll('#footer-links-manager input, #footer-links-manager button').forEach((control) => {
     control.disabled = state.busy || control.dataset.locked === '1';
   });
-  document.querySelectorAll('#fonts-editor .font-region').forEach((row) => {
-    const cfg = state.fontsDraft ? state.fontsDraft[row.dataset.fontRegion] : null;
-    const onlineDisabled = state.busy || Boolean(cfg && cfg.useDedicated);
-    row.querySelectorAll('select.font-control, input.font-control').forEach((control) => { control.disabled = onlineDisabled; });
-    const toggle = row.querySelector('.dedicated-toggle input'); if (toggle) toggle.disabled = state.busy;
-  });
+  document.querySelectorAll('#fonts-editor .font-control').forEach((control) => { control.disabled = state.busy; });
 }
 
 function setBusy(busy) {
@@ -841,9 +803,6 @@ function collectSettingsForm() {
     footerLink: $('setting-footer-link').value,
     startDate: $('setting-start-date').value.trim(),
     startYear: '',
-    titleFont: $('setting-title-font').value,
-    footerFont: $('setting-footer-font').value,
-    globalFont: $('setting-global-font').value,
     covers,
     footerSocial: {
       secondLineEnabled: $('footer-second-line-enabled').checked,
@@ -935,9 +894,6 @@ function bindEvents() {
   });
   $('footer-second-line-enabled').addEventListener('change', (event) => {
     state.footerDraft.secondLineEnabled = event.target.checked;
-  });
-  ['setting-title-font', 'setting-footer-font', 'setting-global-font'].forEach((id) => {
-    $(id).addEventListener('input', refreshAllFontPreviews);
   });
   $('add-footer-link').addEventListener('click', () => {
     if (state.busy || !state.footerDraft) return;

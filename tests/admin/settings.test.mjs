@@ -7,7 +7,6 @@ import {
   serializeGalleryConfig,
   validateStartDate,
   validateStartYear,
-  validateFont,
   validateCover,
 } from '../../admin/lib/settings.mjs';
 
@@ -26,7 +25,7 @@ function sampleConfig() {
 function validForm(overrides = {}) {
   return {
     title: 'Wen Gallery', footer: 'GALLERY.GW124.TOP', footerLink: 'https://image.gw124.com',
-    startDate: '2024-06-01', startYear: '', titleFont: 'brand', footerFont: 'brand', globalFont: 'brand',
+    startDate: '2024-06-01', startYear: '',
     covers: { Animation: 'https://cdn.example.com/a.jpg' }, ...overrides,
   };
 }
@@ -35,17 +34,18 @@ test('读取现有配置为表单并保留带空格的合法远程封面', () =>
   const form = formFromConfig(sampleConfig());
   assert.equal(form.title, 'Image Gallery');
   assert.equal(form.startDate, '2025-10-01');
-  assert.equal(form.titleFont, 'brand');
   assert.equal(form.startYear, '');
+  assert.equal('titleFont' in form, false);
+  assert.deepEqual(form.fonts.header, { fontA: 'Noto Sans SC', fontB: 'Orbitron' });
   assert.equal(coverForAlbum(sampleConfig(), 'Animation'), 'https://image.gw124.com/Vertical Background/fd785455.jpeg');
   assert.equal(coverForAlbum(sampleConfig(), 'Missing'), '');
   assert.throws(() => formFromConfig([]), /顶层必须是对象/);
 });
 
-test('保存自定义设置：更新标题/页脚/日期/字体/封面，保留 input/output 与未知相册配置', () => {
+test('保存自定义设置：更新标题/页脚/日期/封面，清理旧字体字段并保留 input/output 与未知相册配置', () => {
   const original = sampleConfig();
   const next = applyGallerySettings(original, validForm({
-    startYear: '2020', titleFont: 'brand', footerFont: '', globalFont: "'Segoe UI', Arial, sans-serif",
+    startYear: '2020',
     footerLink: 'mailto:me@example.com',
     covers: {
       Animation: '  ./Animation/custom.webp  ',
@@ -61,9 +61,9 @@ test('保存自定义设置：更新标题/页脚/日期/字体/封面，保留 
   assert.equal(next['start-date'], '2024-06-01');
   assert.equal(next['start-year'], 2020);
   assert.equal(typeof next['start-year'], 'number');
-  assert.equal(next['title-font'], 'brand');
-  assert.equal(next['footer-font'], '');
-  assert.equal(next['global-font'], "'Segoe UI', Arial, sans-serif");
+  assert.equal('title-font' in next, false);
+  assert.equal('footer-font' in next, false);
+  assert.equal('global-font' in next, false);
   assert.deepEqual(next.galleries.Animation, { cover: './Animation/custom.webp' });
   // Legacy 清空 cover 后仍保留其它自定义键，不整条误删
   assert.deepEqual(next.galleries.Legacy, { note: 'keep' });
@@ -89,7 +89,7 @@ test('清空全部封面后移除 galleries；清空日期/年份后回退默认
   assert.equal('input' in next && 'output' in next, true);
 });
 
-test('设置校验拒绝空标题、危险链接、注入字体、非法日期与封面协议', () => {
+test('设置校验拒绝空标题、危险链接、非法日期与封面协议', () => {
   assert.throws(() => applyGallerySettings(sampleConfig(), validForm({ title: '  ' })), /站点标题不能为空/);
   assert.throws(() => applyGallerySettings(sampleConfig(), validForm({ footer: '' })), /页脚名称不能为空/);
   for (const link of ['javascript:alert(1)', 'data:text/html,x', 'https://user:pass@example.com', 'not a url']) {
@@ -98,12 +98,6 @@ test('设置校验拒绝空标题、危险链接、注入字体、非法日期�
   for (const link of ['#', '/gallery', 'https://example.com/a?x=1#y', 'http://example.com', 'mailto:a@b.com']) {
     assert.doesNotThrow(() => applyGallerySettings(sampleConfig(), validForm({ footerLink: link })), link);
   }
-  for (const font of ['Arial; } body { display:none', 'Arial</style>', 'x:url(javascript:1)', 'Arial\\0']) {
-    assert.throws(() => validateFont(font), Error, font);
-  }
-  assert.equal(validateFont(''), '');
-  assert.equal(validateFont('brand'), 'brand');
-  assert.equal(validateFont("-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif").startsWith('-apple'), true);
   for (const date of ['2020-02-30', '2020-13-01', '2020/02/30', '20-1-1', 'abc', '2020-10-01T00:00']) {
     assert.throws(() => validateStartDate(date), Error, date);
   }

@@ -56,10 +56,6 @@ THUMBNAIL_QUALITY = 82
 BUILD_MARKER = '.gallery-build.json'
 BUILD_FORMAT_VERSION = 2
 
-SYSTEM_FONT_STACK = (
-    "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif"
-)
-BRAND_FONT_STACK = "'Brand', -apple-system, BlinkMacSystemFont, sans-serif"
 
 # 在线字体（参考 HomePage fontSettings）：预设名 → Google Fonts CSS；四个区域对应 Gallery 实际界面
 GOOGLE_FONT_URLS = {
@@ -79,7 +75,6 @@ FONT_PRESET_CANONICAL = {name.lower(): name for name in GOOGLE_FONT_URLS}
 FONT_SYSTEM_FALLBACK = [
     '"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif',
 ]
-FONT_REGION_LEGACY_KEY = {'header': 'title-font', 'cards': 'global-font', 'global': 'global-font', 'footer': 'footer-font'}
 
 # 只允许字母/数字/下划线/点/连字符/空格/中日韩等 Unicode 文字作为“可读的”页面文件名
 LEGACY_KEY_RE = re.compile(r'^[\w.\- ]+$')
@@ -491,19 +486,6 @@ class GalleryBuilder:
         print(f'✅ 缩略图生成完成: {generated}/{len(tasks)}，耗时: {time.time() - start_time:.2f}秒')
 
     # ------------------------------------------------------------------ HTML 公共片段
-    def _font_stack(self, key):
-        value = self.config.get(key)
-        if value is None:
-            return SYSTEM_FONT_STACK
-        if not isinstance(value, str):
-            value = str(value)
-        value = value.strip()
-        if not value:
-            return SYSTEM_FONT_STACK
-        if value == 'brand':
-            return BRAND_FONT_STACK
-        return value
-
     @staticmethod
     def _font_url_chars_safe(value):
         forbidden = (60, 62, 34, 39, 96, 92)  # < > " ' ` backslash
@@ -549,15 +531,16 @@ class GalleryBuilder:
         return ''
 
     def font_settings(self):
-        """解析 config.fonts 四个区域；旧配置缺失/非法时全部使用专用字体，保持原外观。"""
+        """解析 config.fonts 的四个在线字体区域；缺失或非法项回退新版默认在线字体。
+
+        旧版 title-font / footer-font / global-font / useDedicated 字段已废弃并忽略。
+        """
         raw = self.config.get('fonts')
         settings = {}
         for region in FONT_REGION_KEYS:
-            item = {'fontA': 'Noto Sans SC', 'fontB': 'Orbitron', 'useDedicated': True}
+            item = {'fontA': 'Noto Sans SC', 'fontB': 'Orbitron'}
             candidate = raw.get(region) if isinstance(raw, dict) else None
             if isinstance(candidate, dict):
-                use = candidate.get('useDedicated', True)
-                item['useDedicated'] = use if isinstance(use, bool) else True
                 item['fontA'] = self._normalise_online_font(candidate.get('fontA', ''))
                 item['fontB'] = self._normalise_online_font(candidate.get('fontB', ''))
             settings[region] = item
@@ -632,10 +615,7 @@ class GalleryBuilder:
         for region in FONT_REGION_KEYS:
             cfg = settings[region]
             var = {'header': '--title-font', 'cards': '--cards-font', 'global': '--global-font', 'footer': '--footer-font'}[region]
-            if cfg['useDedicated']:
-                values[var] = self._font_stack(FONT_REGION_LEGACY_KEY[region])
-            else:
-                values[var] = self._online_font_stack(cfg['fontA'], cfg['fontB'], region, resources)
+            values[var] = self._online_font_stack(cfg['fontA'], cfg['fontB'], region, resources)
         # 去重并保持顺序
         links = list(dict.fromkeys(resources['links']))
         faces = []
@@ -1018,14 +998,6 @@ class GalleryBuilder:
             if not src.is_file():
                 raise FileNotFoundError(f'缺少主题文件: {src}')
             shutil.copy2(src, dest)
-
-        fonts_src = self.project_dir / 'assets' / 'fonts'
-        if fonts_src.exists():
-            fonts_dest = self.output_dir / 'assets' / 'fonts'
-            fonts_dest.mkdir(parents=True, exist_ok=True)
-            for font_file in fonts_src.iterdir():
-                if font_file.is_file():
-                    shutil.copy2(font_file, fonts_dest / font_file.name)
 
         # 后台图标选择器与页脚共用同一份图标数据；前台由构建器内联 SVG，不额外发请求
         icons_src = self.project_dir / 'assets' / 'icons'

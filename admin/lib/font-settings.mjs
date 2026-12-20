@@ -3,11 +3,11 @@
  *
  * 每个区域一对字体：fontA 中文/主字体优先，fontB 英文/数字优先放在栈首。
  * 支持：内置 Google Fonts 预设名、完整 Google Fonts CSS 链接、.ttf/.woff/.woff2/.otf 直链、
- * 或已安装的自定义字体名。useDedicated=true 时改用旧版 title-font/global-font/footer-font 专用字体。
+ * 或已安装的自定义字体名。四个区域全部使用新版在线/自定义字体，旧版专用 Brand 字体已移除。
  *
- * 配置存于 albums/config.json 的 fonts：
- *   { header:{fontA,fontB,useDedicated}, cards:{...}, global:{...}, footer:{...} }
- * 旧配置没有 fonts 时四个区域都用专用字体，保持 Gallery 原本的 brand 外观。
+ * 配置存于 config.json 的 fonts：
+ *   { header:{fontA,fontB}, cards:{...}, global:{...}, footer:{...} }
+ * 旧配置没有 fonts 时四个区域使用默认在线组合：中文/主字体 Noto Sans SC，英文/数字 Orbitron。
  */
 
 export const CN_FONT_PRESETS = Object.freeze([
@@ -45,9 +45,6 @@ export const FONT_REGION_KEYS = Object.freeze(['header', 'cards', 'global', 'foo
 export const SYSTEM_FALLBACK = Object.freeze([
   '"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif',
 ]);
-export const SYSTEM_FONT_STACK = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif";
-export const BRAND_FONT_STACK = "'Brand', -apple-system, BlinkMacSystemFont, sans-serif";
-
 export class FontValidationError extends Error {
   constructor(issues) {
     super(issues.join('；'));
@@ -56,14 +53,14 @@ export class FontValidationError extends Error {
   }
 }
 
-/** Gallery 没有 HomePage 的左上角品牌栏/副标题，对应四个实际区域；默认全部用专用字体保持旧外观。 */
+/** 四个区域的默认新版在线字体：中文/主字体 Noto Sans SC + 英文/数字 Orbitron。 */
 export function defaultSiteFonts() {
-  const region = () => ({ fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: true });
+  const region = () => ({ fontA: 'Noto Sans SC', fontB: 'Orbitron' });
   return { header: region(), cards: region(), global: region(), footer: region() };
 }
 
 export function cloneFontRegion(value) {
-  return { fontA: value.fontA, fontB: value.fontB, useDedicated: value.useDedicated };
+  return { fontA: value.fontA, fontB: value.fontB };
 }
 
 export function cloneSiteFonts(value) {
@@ -125,17 +122,12 @@ function normalizeFontValue(raw, label, issues) {
 function normalizeRegion(raw, label, issues) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     issues.push(`${label}：字体配置格式无效`);
-    return { fontA: '', fontB: '', useDedicated: true };
+    return { fontA: '', fontB: '' };
   }
-  let useDedicated = true;
-  if (typeof raw.useDedicated !== 'undefined') {
-    if (typeof raw.useDedicated === 'boolean') useDedicated = raw.useDedicated;
-    else issues.push(`${label}：专用字体开关必须是布尔值`);
-  }
+  // 旧版的 useDedicated / 专用字体字段直接忽略，始终使用这里的新版在线/自定义字体。
   return {
     fontA: normalizeFontValue(raw.fontA, `${label}中文/主字体`, issues),
     fontB: normalizeFontValue(raw.fontB, `${label}英文数字字体`, issues),
-    useDedicated,
   };
 }
 
@@ -151,19 +143,11 @@ export function validateSiteFonts(input) {
   return normalized;
 }
 
-/** 读取 config.fonts；缺失/非法时回退默认（全部专用字体，保持旧外观）。 */
+/** 读取 config.fonts；缺失或非法时回退默认新版在线字体（Noto Sans SC + Orbitron）。 */
 export function siteFontsFromConfig(config) {
   const raw = config && typeof config === 'object' && !Array.isArray(config) ? config.fonts : undefined;
   if (raw === undefined || raw === null) return defaultSiteFonts();
   try { return validateSiteFonts(raw); } catch { return defaultSiteFonts(); }
-}
-
-/** 旧版 title-font/global-font/footer-font 专用字体值 → CSS font-family（与 build_gallery.py 一致）。 */
-export function legacyFontStack(value) {
-  const text = typeof value === 'string' ? value.trim() : '';
-  if (!text) return SYSTEM_FONT_STACK;
-  if (text === 'brand') return BRAND_FONT_STACK;
-  return text;
 }
 
 function hashString(value) {

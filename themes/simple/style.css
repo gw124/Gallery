@@ -5,8 +5,8 @@
 /* CSS 变量定义 */
 :root {
   --global-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
-  --title-font: 'Brand', -apple-system, BlinkMacSystemFont, sans-serif;
-  --footer-font: 'Brand', -apple-system, BlinkMacSystemFont, sans-serif;
+  --title-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+  --footer-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
   --primary-color: #2c3e50;
   --secondary-color: #3498db;
   --background-color: #fafafa;
@@ -17,15 +17,6 @@
   --border-radius: 8px;
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   --shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.15);
-}
-
-/* 自定义字体 */
-@font-face {
-  font-family: 'Brand';
-  src: url('assets/fonts/brand.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
 }
 
 /* 全局样式重置 */

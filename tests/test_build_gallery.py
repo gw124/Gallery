@@ -49,9 +49,6 @@ class GalleryTestBase(unittest.TestCase):
             'footer': 'TEST.GALLERY',
             'footer-link': 'https://example.com/',
             'start-date': '2020-10-01',
-            'title-font': 'brand',
-            'footer-font': 'brand',
-            'global-font': 'brand',
             'galleries': {},
         }
         config.update(overrides)
@@ -118,12 +115,14 @@ class BasicBuildTests(GalleryTestBase):
 
     def test_build_outputs_pages_assets_and_thumbnail(self):
         self.add_image('01-精选', 'big.png', size=(1600, 1200), color=(10, 120, 200))
-        self.build(title='My <Gallery> & "Friends"', title_font='brand')
+        self.build(title='My <Gallery> & "Friends"')
 
         out = self.root / 'build_output'
         for name in ('index.html', 'style.css', 'enhancements.js', 'album_01-精选.html',
-                     'assets/fonts/brand.ttf', '.gallery-build.json'):
+                     '.gallery-build.json'):
             self.assertTrue((out / name).is_file(), name)
+        # 旧版内置 Brand 字体已移除，不再复制到构建输出；四区域全部改用新版在线字体
+        self.assertFalse((out / 'assets/fonts/brand.ttf').exists())
         # 旧实现会公开配置文件；现在配置只在构建期使用
         self.assertFalse((out / 'config.json').exists())
         self.assertEqual((out / '01-精选' / 'big.png').read_bytes(), png_bytes((1600, 1200)))
@@ -133,7 +132,7 @@ class BasicBuildTests(GalleryTestBase):
         self.assertNotIn('My <Gallery>', index)
         self.assertNotIn('favicon.ico', index)
         self.assertNotIn('config.json?', index)
-        self.assertIn("--title-font: 'Brand'", index)
+        self.assertIn('--title-font: "Orbitron", "Noto Sans SC", "PingFang SC"', index)
         self.assertIn('© 2020-%s' % datetime.now().year, index)
         self.assertIn('href="album_01-%E7%B2%BE%E9%80%89.html"', index)
 
@@ -227,31 +226,38 @@ class AdminBuildTests(GalleryTestBase):
 
 
 class FontRenderingTests(GalleryTestBase):
-    def test_missing_fonts_key_keeps_legacy_brand_fonts_on_every_region(self):
+    def test_missing_fonts_key_uses_new_online_fonts_on_every_region(self):
         self.add_image('A', 'a.png')
         with mock.patch.dict(os.environ, {}, clear=False):
             for key in list(os.environ):
                 if key.startswith('GALLERY_ADMIN_'):
                     os.environ.pop(key)
-            self.build()
+            self.build(**{'title-font': 'brand', 'footer-font': 'brand', 'global-font': 'brand'})
         out = self.root / 'build_output'
+        expected = '"Orbitron", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, sans-serif'
         for page in (out / 'index.html', out / 'album_A.html', *list(out.glob('media_*.html'))):
             html_text = page.read_text(encoding='utf-8')
             style = re.search(r'<style>(.*?)</style>', html_text, re.S).group(1)
-            self.assertIn("--title-font: 'Brand', -apple-system, BlinkMacSystemFont, sans-serif;", style)
-            self.assertIn("--cards-font: 'Brand', -apple-system, BlinkMacSystemFont, sans-serif;", style)
-            self.assertIn("--global-font: 'Brand', -apple-system, BlinkMacSystemFont, sans-serif;", style)
-            self.assertIn("--footer-font: 'Brand', -apple-system, BlinkMacSystemFont, sans-serif;", style)
-            self.assertNotIn('<link rel="stylesheet" href="https://fonts.googleapis.com', html_text)
-            self.assertNotIn('Noto Sans SC', style)
+            for var in ('--title-font', '--cards-font', '--global-font', '--footer-font'):
+                self.assertIn(f'{var}: {expected};', style)
+            self.assertNotIn("'Brand'", style)
+            self.assertNotIn('brand.ttf', html_text)
+            self.assertIn('fonts.googleapis.com/css2?family=Orbitron', html_text)
+            self.assertIn('fonts.googleapis.com/css2?family=Noto+Sans+SC', html_text)
+            self.assertEqual(html_text.count('rel="stylesheet" href="https://fonts.googleapis.com'), 2)
+            self.assertIn('&amp;display=swap', html_text)
+        self.assertFalse((out / 'assets/fonts').exists())
+        css = (out / 'style.css').read_text(encoding='utf-8')
+        self.assertNotIn('Brand', css)
+        self.assertNotIn('@font-face', css)
 
     def test_online_presets_for_four_regions_emit_google_links_and_english_first_stacks(self):
         self.add_image('A', 'a.png')
         fonts = {
-            'header': {'fontA': 'Noto Sans SC', 'fontB': 'Orbitron', 'useDedicated': False},
-            'cards': {'fontA': 'Noto Sans SC', 'fontB': 'Inter', 'useDedicated': False},
-            'global': {'fontA': 'ZCOOL QingKe HuangYou', 'fontB': 'Roboto', 'useDedicated': False},
-            'footer': {'fontA': 'LXGW WenKai TC', 'fontB': 'JetBrains Mono', 'useDedicated': False},
+            'header': {'fontA': 'Noto Sans SC', 'fontB': 'Orbitron'},
+            'cards': {'fontA': 'Noto Sans SC', 'fontB': 'Inter'},
+            'global': {'fontA': 'ZCOOL QingKe HuangYou', 'fontB': 'Roboto'},
+            'footer': {'fontA': 'LXGW WenKai TC', 'fontB': 'JetBrains Mono'},
         }
         self.build(fonts=fonts)
         out = self.root / 'build_output'
@@ -269,45 +275,44 @@ class FontRenderingTests(GalleryTestBase):
         joined = ' '.join(decoded)
         for family in ('Noto+Sans+SC', 'Orbitron', 'Inter', 'ZCOOL+QingKe+HuangYou', 'Roboto', 'LXGW+WenKai+TC', 'JetBrains+Mono'):
             self.assertIn('family=' + family, joined)
-        self.assertIn('&amp;display=swap', html_text)  # 链接属性 HTML 转义，浏览器会还原 & 查询串
+        self.assertIn('&amp;display=swap', html_text)
         self.assertEqual((out / 'album_A.html').read_text(encoding='utf-8').count('fonts.googleapis.com/css2?family=Orbitron'), 1)
-        self.assertEqual(html_text.count('fonts.googleapis.com/css2?family=Noto+Sans+SC'), 1)  # 多区域共用只加载一次
+        self.assertEqual(html_text.count('fonts.googleapis.com/css2?family=Noto+Sans+SC'), 1)
 
-    def test_mixed_dedicated_custom_installed_google_css_and_direct_font_files(self):
+    def test_mixed_online_presets_custom_installed_google_css_and_direct_font_files(self):
         self.add_image('A', 'a.png')
         css_link = 'https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@300&display=swap'
         font_file = 'https://cdn.example.com/fonts/My%20Mono.woff2?v=2&x=1'
         ttf_file = 'https://cdn.example.com/fonts/Serif.ttf'
         fonts = {
+            # 旧 useDedicated:true 已废弃并被忽略，仍然使用这里的新版在线字体 Ma Shan Zheng + Inter
             'header': {'fontA': 'Ma Shan Zheng', 'fontB': 'Inter', 'useDedicated': True},
-            'cards': {'fontA': '微软雅黑', 'fontB': 'Georgia', 'useDedicated': False},
-            'global': {'fontA': css_link, 'fontB': font_file, 'useDedicated': False},
-            'footer': {'fontA': ttf_file, 'fontB': '', 'useDedicated': False},
+            'cards': {'fontA': '微软雅黑', 'fontB': 'Georgia'},
+            'global': {'fontA': css_link, 'fontB': font_file},
+            'footer': {'fontA': ttf_file, 'fontB': ''},
         }
         self.build(fonts=fonts)
         html_text = (self.root / 'build_output' / 'index.html').read_text(encoding='utf-8')
         style = re.search(r'<style>(.*?)</style>', html_text, re.S).group(1)
-        # header 勾选专用字体：忽略在线选择，继续用旧 title-font=brand
-        self.assertIn("--title-font: 'Brand', -apple-system, BlinkMacSystemFont, sans-serif;", style)
+        self.assertIn('--title-font: "Inter", "Ma Shan Zheng", "PingFang SC"', style)
         self.assertIn('--cards-font: "Georgia", "微软雅黑", "PingFang SC"', style)
+        self.assertNotIn("'Brand'", style)
         # 直链字体用与 HomePage 相同 FNV 命名；英文数字字体排在中文字体前
         self.assertIn('"global-font-b-', style)
         self.assertIn('"LXGW WenKai TC", "PingFang SC"', style)
         self.assertIn('--footer-font: "footer-font-a-', style)
-        self.assertNotIn('"Ma Shan Zheng"', style)
-        self.assertNotIn('"Inter"', style)
-        # Google Fonts 链接：自定义 CSS 链接只在 link 标签里；未启用区域不加载预设
+        # Google Fonts 链接：两个预设 + 自定义 CSS 链接；直链字体用 @font-face
         links = [html.unescape(x) for x in re.findall(r'<link rel="stylesheet" href="(https://fonts\.googleapis\.com/[^"]+)">', html_text)]
-        self.assertEqual(links, [css_link])
-        self.assertNotIn('Orbitron', html_text)
-        # 字体文件直链生成 @font-face，format 按扩展名；URL 查询串 & 不被 HTML 实体污染
+        self.assertEqual(links, [
+            build_gallery.GOOGLE_FONT_URLS['Inter'],
+            build_gallery.GOOGLE_FONT_URLS['Ma Shan Zheng'],
+            css_link,
+        ])
         self.assertIn('@font-face { font-family: "global-font-b-', style)
         self.assertIn(f'src: url("{font_file}") format("woff2"); font-display: swap;', style)
         self.assertIn(f'src: url("{ttf_file}") format("truetype"); font-display: swap;', style)
         self.assertIn('@font-face { font-family: "footer-font-a-', style)
         self.assertNotIn('&amp;x=1', style)
-        # 与 Node 端相同的稳定名称（跨语言一致性）
-        self.assertIn('"global-font-b-', style)
         self.assertIn('global-font-a-ax82fn', GalleryBuilder._runtime_font_name('https://cdn.example.com/fonts/Mono.woff2?v=2', 'global', 'a'))
         self.assertIn('global-font-b-ax82fn', GalleryBuilder._runtime_font_name('https://cdn.example.com/fonts/Mono.woff2?v=2', 'global', 'b'))
 
@@ -315,37 +320,37 @@ class FontRenderingTests(GalleryTestBase):
         self.add_image('A', 'a.png')
         fonts = {
             'header': {'fontA': 'Arial; } body { display:none', 'fontB': 'javascript:alert(1)', 'useDedicated': True},
-            'cards': {'fontA': 'https://evil.example/font.css', 'fontB': 'https://fonts.googleapis.com/css2?family=Bad" onload="x', 'useDedicated': False},
+            'cards': {'fontA': 'https://evil.example/font.css', 'fontB': 'https://fonts.googleapis.com/css2?family=Bad" onload="x'},
             'global': {'fontA': 'https://cdn.example.com/x.woff2?x="><script>alert(1)</script>', 'fontB': 'Bad/Name', 'useDedicated': 'yes'},
-            'footer': {'fontA': 'x' * 501, 'fontB': 123, 'useDedicated': False},
+            'footer': {'fontA': 'x' * 501, 'fontB': 123},
         }
         self.build(fonts=fonts, **{'title-font': "Brand</style><script>alert('legacy')</script>"})
         html_text = (self.root / 'build_output' / 'index.html').read_text(encoding='utf-8')
         self.assertEqual(html_text.count('</style>'), 1)
         style = re.search(r'<style>(.*?)</style>', html_text, re.S).group(1)
-        # header 勾选专用字体→在线非法值不参与，旧 title-font 注入的 < 被 CSS 转义；global 非布尔开关回退专用字体
-        self.assertIn('--title-font: Brand\\3c /style>\\3c script>alert(\'legacy\')\\3c /script>;', style)
+        fallback = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, sans-serif'
+        # 新版字体全非法时忽略该值并回退系统字体栈；旧 Brand 字段直接废弃，不进入输出
+        for var in ('--title-font', '--cards-font', '--global-font', '--footer-font'):
+            self.assertIn(f'{var}: {fallback};', style)
+        self.assertNotIn('Brand', html_text)
+        self.assertNotIn('legacy', html_text)
         self.assertNotIn('<script>', html_text.replace('&lt;script&gt;', ''))
         self.assertEqual(html_text.count('<link rel="stylesheet" href="https://fonts.googleapis.com'), 0)
         self.assertNotIn('evil.example', html_text)
         self.assertNotIn('javascript:', html_text)
         self.assertNotIn('display:none', style)
         self.assertNotIn('onload', html_text)
-        self.assertNotIn('@font-face { font-family: "global-font', style)
-        self.assertIn('--global-font: \'Brand\'', style)  # 非布尔开关回退专用全局字体
-        # footer 全非法→系统回退栈
-        self.assertIn('--footer-font: "PingFang SC", "Hiragino Sans GB"', style)
-        self.assertNotIn('<script>alert', html_text)
+        self.assertNotIn('@font-face', style)
 
-    def test_legacy_custom_font_values_still_work_and_cards_defaults_to_global(self):
+    def test_legacy_font_fields_are_ignored_in_favor_of_new_online_defaults(self):
         self.add_image('A', 'a.png')
         self.build(**{'title-font': 'Georgia, serif', 'global-font': 'Arial, sans-serif', 'footer-font': ''})
-        style = re.search(r'<style>(.*?)</style>', (self.root / 'build_output' / 'index.html').read_text(encoding='utf-8'), re.S).group(1)
-        self.assertIn('--title-font: Georgia, serif;', style)
-        self.assertIn('--global-font: Arial, sans-serif;', style)
-        self.assertIn('--cards-font: Arial, sans-serif;', style)
-        self.assertIn('--footer-font: -apple-system, BlinkMacSystemFont, \'Segoe UI\'', style)
-        # views CSS 对卡片应用 --cards-font
+        html_text = (self.root / 'build_output' / 'index.html').read_text(encoding='utf-8')
+        style = re.search(r'<style>(.*?)</style>', html_text, re.S).group(1)
+        for var in ('--title-font', '--cards-font', '--global-font', '--footer-font'):
+            self.assertIn(f'{var}: "Orbitron", "Noto Sans SC", "PingFang SC"', style)
+        self.assertNotIn('Georgia', style)
+        self.assertNotIn('Arial, sans-serif', style)
         css = (self.root / 'build_output' / 'style.css').read_text(encoding='utf-8')
         self.assertIn('font-family: var(--cards-font, var(--global-font));', css)
 
@@ -665,9 +670,12 @@ class PaginationMarkupTests(GalleryTestBase):
         self.assertNotIn('GALLERY.GW124.TOP', js)
         self.assertNotIn('config.json', js)
         self.assertIn('document.baseURI', js)
-        # 一屏一页：脚本启用 viewport-ready，按列×行自适应分页，页码窗口 + 省略号；不再整页 scrollTo
+        # 一屏一页：脚本启用 viewport-ready，固定每页 6 项（桌面 3列×2行，手机/平板 2列×3行），页码窗口 + 省略号；不再整页 scrollTo
         self.assertIn("classList.add('gallery-viewport-ready')", js)
+        self.assertIn('var PAGE_SIZE = 6;', js)
         self.assertIn('function computePageLayout()', js)
+        self.assertIn('var cols = width >= 1000 ? 3 : 2;', js)
+        self.assertIn('var rows = Math.ceil(PAGE_SIZE / cols);', js)
         self.assertIn("setProperty('--gallery-cols'", js)
         self.assertIn("setProperty('--gallery-rows-active'", js)
         self.assertIn('pagination-ellipsis', js)
