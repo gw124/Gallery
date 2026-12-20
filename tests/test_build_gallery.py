@@ -198,7 +198,15 @@ class AdminBuildTests(GalleryTestBase):
         self.assertRegex(admin_html, r'href="\./admin\.css\?v=[0-9a-f]{12}"')
         self.assertRegex(admin_html, r'src="\./config\.js\?v=[0-9a-f]{12}"')
         self.assertRegex(admin_html, r'src="\./admin\.mjs\?v=[0-9a-f]{12}"')
+        # 后台分区版面：五个独立标签页 + 共用保存条；所有页面仍读写同一份仓库内容
+        for tab in ('upload', 'site', 'fonts', 'footer', 'content'):
+            self.assertIn(f'data-admin-tab="{tab}"', admin_html)
+            self.assertIn(f'data-view="{tab}"', admin_html)
+        self.assertIn('id="settings-save-bar"', admin_html)
+        self.assertEqual(admin_html.count('role="tabpanel"'), 5)
         admin_js = (out / 'admin.mjs').read_text(encoding='utf-8')
+        self.assertIn("const ADMIN_TAB_NAMES = ['upload', 'site', 'fonts', 'footer', 'content'];", admin_js)
+        self.assertIn('function activateAdminTab(name,', admin_js)
         self.assertRegex(admin_js, r"from '\./lib/github\.mjs\?v=[0-9a-f]{12}'")
         self.assertRegex(admin_js, r"from '\./lib/font-settings\.mjs\?v=[0-9a-f]{12}'")
         settings_js = (out / 'lib/settings.mjs').read_text(encoding='utf-8')

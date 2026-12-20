@@ -11,13 +11,17 @@
 <body>
     <header class="topbar">
         <div class="brand">
-            <span class="brand-mark" aria-hidden="true">▦</span>
-            <div><strong>Gallery 管理后台</strong><small>上传即提交到 GitHub · 自动构建发布</small></div>
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-4.2-4.2a1.5 1.5 0 0 0-2.1 0L6 19.5"/><path d="m14 14 2-2"/></svg>
+            </span>
+            <div class="brand-copy"><strong>Gallery Admin</strong><small>上传即提交到 GitHub · 自动构建发布</small></div>
         </div>
         <div id="user-area" class="user-area" hidden>
-            <img id="user-avatar" alt="" width="32" height="32">
-            <span id="user-login"></span>
-            <button type="button" id="logout-btn" class="btn btn-ghost">退出登录</button>
+            <div class="user-chip">
+                <img id="user-avatar" alt="" width="34" height="34">
+                <div class="user-copy"><span class="user-kicker">当前管理员</span><span id="user-login"></span></div>
+            </div>
+            <button type="button" id="logout-btn" class="btn btn-topbar">退出登录</button>
         </div>
     </header>
 
@@ -26,127 +30,181 @@
 
         <section id="config-warning" class="card notice" hidden></section>
 
-        <section id="login-view" class="card login-card">
+        <section id="login-view" class="login-card">
+            <div class="login-glow" aria-hidden="true"></div>
+            <span class="login-lock" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.25" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span class="login-eyebrow">GALLERY ADMIN</span>
             <h1>管理员登录</h1>
-            <p>使用 GitHub 管理员账号授权后，即可在这个页面直接上传图片/视频、修改画廊设置并发布，不需要到 GitHub 网页上操作。</p>
-            <p class="muted">登录只用于确认管理员身份与获得写入当前内容分支的权限；本仓库的内容与生成器同在 <code>main</code>，上传会直接生成一次正式发布提交。</p>
-            <button type="button" id="login-btn" class="btn btn-primary btn-large">使用 GitHub 登录</button>
+            <p>使用已获授权的 GitHub 账号登录，在同一个后台管理相册、外观与发布。所有管理员共享同一份内容与设置。</p>
+            <div class="login-points" aria-hidden="true"><span>统一媒体库</span><span>在线字体</span><span>自动部署</span></div>
+            <button type="button" id="login-btn" class="btn btn-primary btn-large">
+                <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.5 7.5 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+                使用 GitHub 登录
+            </button>
             <div id="login-progress" class="muted" aria-live="polite"></div>
         </section>
 
         <div id="dashboard" hidden>
-            <section class="overview card">
-                <div>
-                    <span class="label">内容仓库</span>
-                    <strong id="repo-label"></strong>
+            <nav class="admin-tabs" role="tablist" aria-label="后台功能导航">
+                <button type="button" class="admin-tab is-active" id="tab-upload" data-admin-tab="upload" role="tab" aria-selected="true" aria-controls="view-upload">
+                    <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg></span>
+                    <span class="tab-copy"><strong>上传发布</strong><small>添加媒体 · 发布状态</small></span>
+                </button>
+                <button type="button" class="admin-tab" id="tab-site" data-admin-tab="site" role="tab" aria-selected="false" aria-controls="view-site" tabindex="-1">
+                    <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h4M12 12h8"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/><circle cx="10" cy="12" r="2"/></svg></span>
+                    <span class="tab-copy"><strong>站点设置</strong><small>标题 · 版权 · 封面</small></span>
+                </button>
+                <button type="button" class="admin-tab" id="tab-fonts" data-admin-tab="fonts" role="tab" aria-selected="false" aria-controls="view-fonts" tabindex="-1">
+                    <span class="tab-icon tab-letter" aria-hidden="true">Aa</span>
+                    <span class="tab-copy"><strong>字体</strong><small>四个区域在线字体</small></span>
+                </button>
+                <button type="button" class="admin-tab" id="tab-footer" data-admin-tab="footer" role="tab" aria-selected="false" aria-controls="view-footer" tabindex="-1">
+                    <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15h18"/><path d="M8 18.2h3M15 18.2h2"/></svg></span>
+                    <span class="tab-copy"><strong>页脚</strong><small>第二行社交链接</small></span>
+                </button>
+                <button type="button" class="admin-tab" id="tab-content" data-admin-tab="content" role="tab" aria-selected="false" aria-controls="view-content" tabindex="-1">
+                    <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg></span>
+                    <span class="tab-copy"><strong>内容管理</strong><small>查看 · 勾选删除媒体</small></span>
+                </button>
+            </nav>
+
+            <section id="view-upload" class="admin-view" data-view="upload" role="tabpanel" aria-labelledby="tab-upload">
+                <div class="overview">
+                    <div class="stat"><span class="stat-dot blue"></span><div><span class="label">内容仓库</span><strong id="repo-label">—</strong></div></div>
+                    <div class="stat"><span class="stat-dot teal"></span><div><span class="label">内容分支</span><strong id="branch-label">—</strong></div></div>
+                    <div class="stat"><span class="stat-dot amber"></span><div><span class="label">当前媒体</span><strong id="stats-label">—</strong></div></div>
+                    <button type="button" id="refresh-btn" class="btn btn-secondary btn-refresh"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg>刷新内容</button>
                 </div>
-                <div>
-                    <span class="label">内容分支</span>
-                    <strong id="branch-label"></strong>
-                </div>
-                <div>
-                    <span class="label">当前媒体</span>
-                    <strong id="stats-label">—</strong>
-                </div>
-                <button type="button" id="refresh-btn" class="btn btn-ghost">刷新内容</button>
-            </section>
 
-            <div class="two-columns">
-                <section class="card">
-                    <h2>上传图片 / 视频</h2>
-                    <p class="muted">支持 JPG、PNG、GIF、WebP、BMP、TIFF、SVG 与 MP4、WebM、MOV、AVI、WMV、FLV、MKV、M4V。单张图片 ≤ 50MB，单个视频 ≤ 95MB；每次最多 20 个文件、合计 ≤ 200MB。</p>
-                    <div class="form-row">
-                        <label for="album-select">上传到相册</label>
-                        <select id="album-select"></select>
-                    </div>
-                    <div class="form-row" id="new-album-row" hidden>
-                        <label for="new-album-name">新相册名称</label>
-                        <input id="new-album-name" type="text" maxlength="80" placeholder="例如：03-旅行照片">
-                        <small class="muted">文件夹名即相册名；以「数字-」开头可控制排序，页面会自动隐藏序号。</small>
-                    </div>
-                    <label id="drop-zone" class="drop-zone" for="file-input">
-                        <input id="file-input" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.bmp,.webp,.tiff,.svg,.mp4,.avi,.mov,.wmv,.flv,.webm,.mkv,.m4v">
-                        <span class="drop-icon" aria-hidden="true">⇧</span>
-                        <strong>点击选择文件，或把图片 / 视频拖到这里</strong>
-                        <small>原文件会直接保存到内容分支；同名文件自动追加 -2、-3，不会覆盖已有媒体。</small>
-                    </label>
-                    <div id="upload-queue" class="queue"></div>
-                    <div class="actions">
-                        <button type="button" id="upload-btn" class="btn btn-primary" disabled>上传并发布</button>
-                        <span id="upload-progress" class="muted" aria-live="polite"></span>
-                    </div>
-                </section>
-
-                <section class="card status-card">
-                    <h2>发布状态</h2>
-                    <div id="publish-status" class="publish-status idle">尚未在本页面发布内容</div>
-                    <p class="muted">点击上传或保存后，后台会提交到当前内容分支并自动触发 <code>main</code> 的发布工作流。通常需要 1–2 分钟完成构建和上线，请不要在上传过程中关闭页面。</p>
-                    <a class="live-link" href="../" target="_blank" rel="noopener">打开前台画廊 ↗</a>
-                </section>
-            </div>
-
-            <section class="card">
-                <h2>画廊自定义设置</h2>
-                <p class="muted">这里对应内容分支根目录的 <code>config.json</code>。保存后所有访客看到同一份已发布设置；本仓库直接提交到 <code>main</code> 并自动重新构建。</p>
-                <form id="settings-form" novalidate>
-                    <div class="settings-grid settings-grid-basic">
-                        <div class="form-row">
-                            <label for="setting-title">网站标题</label>
-                            <input id="setting-title" type="text" maxlength="120" required>
+                <div class="two-columns">
+                    <section class="card upload-card">
+                        <div class="card-title-row">
+                            <div><span class="eyebrow">NEW MEDIA</span><h2>上传图片 / 视频</h2></div>
+                            <span class="chip">单批最多 20 个</span>
                         </div>
+                        <p class="muted">支持 JPG、PNG、GIF、WebP、BMP、TIFF、SVG 与 MP4、WebM、MOV、AVI、WMV、FLV、MKV、M4V。单张图片 ≤ 50MB，单个视频 ≤ 95MB；每次最多 20 个文件、合计 ≤ 200MB。</p>
                         <div class="form-row">
-                            <label for="setting-footer">页脚名称</label>
-                            <input id="setting-footer" type="text" maxlength="120" required>
+                            <label for="album-select">上传到相册</label>
+                            <select id="album-select"></select>
                         </div>
-                        <div class="form-row">
-                            <label for="setting-footer-link">页脚链接</label>
-                            <input id="setting-footer-link" type="text" maxlength="2048" placeholder="https://image.gw124.com">
+                        <div class="form-row" id="new-album-row" hidden>
+                            <label for="new-album-name">新相册名称</label>
+                            <input id="new-album-name" type="text" maxlength="80" placeholder="例如：03-旅行照片">
+                            <small class="muted">文件夹名即相册名；以「数字-」开头可控制排序，页面会自动隐藏序号。</small>
                         </div>
-                        <div class="form-row">
-                            <label for="setting-start-date">版权起始年份</label>
-                            <input id="setting-start-date" type="text" maxlength="4" inputmode="numeric" placeholder="例如 2025">
-                            <small class="muted">只显示年份范围，例如 2025 会显示为 2025-2026；留空则从今年开始。</small>
-                        </div>
-                    </div>
-
-                    <div class="fonts-online-editor">
-                        <h3>在线字体设置</h3>
-                        <p class="muted small">四个区域全部使用新版在线/自定义字体，不再使用旧版 Brand 专用字体。默认组合为中文主字体 <strong>Noto Sans SC</strong> 与英文/数字字体 <strong>Orbitron</strong>；每个区域可独立从预设选择，或填写自定义字体名、Google Fonts CSS / 字体文件直链。预览只作用于当前后台页面，保存并发布后对所有访客生效。</p>
-                        <div id="fonts-editor" class="fonts-editor"></div>
-                    </div>
-
-                    <div class="footer-social-editor">
-                        <h3>页脚第二行链接</h3>
-                        <p class="muted small">参考 HomePage / NavHub：版权第一行下面展示公开社交链接，每个链接可设置名称、URL、图标，并支持显示/隐藏、上移、下移、删除、新增，最多 50 个。保存后对所有访客生效。</p>
-                        <label class="switch-row" for="footer-second-line-enabled">
-                            <input id="footer-second-line-enabled" type="checkbox" checked>
-                            <span>显示 Footer 第二行公开链接</span>
+                        <label id="drop-zone" class="drop-zone" for="file-input">
+                            <input id="file-input" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.bmp,.webp,.tiff,.svg,.mp4,.avi,.mov,.wmv,.flv,.webm,.mkv,.m4v">
+                            <span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg></span>
+                            <strong>点击选择文件，或把图片 / 视频拖到这里</strong>
+                            <small>原文件会直接保存到内容分支；同名文件自动追加 -2、-3，不会覆盖已有媒体。</small>
                         </label>
-                        <p class="muted small">关闭后只隐藏公开社交链接；配置了 GitHub 登录时，页脚的 Login 管理入口仍会保留，避免无法再次进入后台。</p>
-                        <div id="footer-links-manager" class="footer-links-manager"></div>
-                        <button type="button" id="add-footer-link" class="btn btn-secondary">＋ 添加链接</button>
-                    </div>
+                        <div id="upload-queue" class="queue"></div>
+                        <div class="actions">
+                            <button type="button" id="upload-btn" class="btn btn-primary" disabled>上传并发布</button>
+                            <span id="upload-progress" class="muted" aria-live="polite"></span>
+                        </div>
+                    </section>
 
-                    <h3>相册封面</h3>
-                    <p class="muted small">留空表示使用相册第一张媒体自动生成的缩略图；也可以填远程图片 URL，或相对输出目录的本地路径（如 <code>./Background/cover.jpg</code>）。</p>
-                    <div id="covers-list" class="covers-list"></div>
-
-                    <div class="actions">
-                        <button type="submit" id="save-settings-btn" class="btn btn-primary">保存设置并发布</button>
-                        <span id="settings-progress" class="muted" aria-live="polite"></span>
-                    </div>
-                </form>
+                    <section class="card status-card">
+                        <div class="card-title-row">
+                            <div><span class="eyebrow">PUBLISH</span><h2>发布状态</h2></div>
+                            <span class="pulse-dot" aria-hidden="true"></span>
+                        </div>
+                        <div id="publish-status" class="publish-status idle">尚未在本页面发布内容</div>
+                        <p class="muted">点击上传或保存后，后台会提交到当前内容分支并自动触发 <code>main</code> 的发布工作流。通常需要 1–2 分钟完成构建和上线，请不要在上传过程中关闭页面。</p>
+                        <div class="publish-steps" aria-hidden="true"><span>提交 GitHub</span><i></i><span>自动构建</span><i></i><span>上线</span></div>
+                        <a class="live-link" href="../" target="_blank" rel="noopener">打开前台画廊 ↗</a>
+                    </section>
+                </div>
             </section>
 
-            <section class="card">
-                <div class="section-head">
-                    <div>
-                        <h2>相册与媒体管理</h2>
-                        <p class="muted">勾选后可以删除已有媒体并立即发布；删除会写入 Git 历史，之后仍可从旧提交恢复，但会从画廊移除。</p>
+            <form id="settings-form" novalidate>
+                <section id="view-site" class="admin-view" data-view="site" role="tabpanel" aria-labelledby="tab-site" hidden>
+                    <div class="section-intro">
+                        <span class="section-icon blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.57-1.03H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.57V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.57 1.03H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z"/></svg></span>
+                        <div><h2>站点设置</h2><p>修改网站标题、页脚名称、版权起始年份和各相册封面。</p></div>
                     </div>
-                    <button type="button" id="delete-btn" class="btn btn-danger" disabled>删除所选媒体</button>
+                    <div class="settings-layout">
+                        <section class="card form-card">
+                            <div class="card-heading"><h3>基本信息</h3><p>这些内容会直接显示在画廊页眉和页脚第一行。</p></div>
+                            <div class="settings-grid settings-grid-basic">
+                                <div class="form-row">
+                                    <label for="setting-title">网站标题</label>
+                                    <input id="setting-title" type="text" maxlength="120" required>
+                                </div>
+                                <div class="form-row">
+                                    <label for="setting-footer">页脚名称</label>
+                                    <input id="setting-footer" type="text" maxlength="120" required>
+                                </div>
+                                <div class="form-row">
+                                    <label for="setting-footer-link">页脚链接</label>
+                                    <input id="setting-footer-link" type="text" maxlength="2048" placeholder="https://image.gw124.com">
+                                </div>
+                                <div class="form-row">
+                                    <label for="setting-start-date">版权起始年份</label>
+                                    <input id="setting-start-date" type="text" maxlength="4" inputmode="numeric" placeholder="例如 2025">
+                                    <small class="muted">只显示年份范围，例如 2025 会显示为 2025-2026；留空则从今年开始。</small>
+                                </div>
+                            </div>
+                        </section>
+                        <section class="card form-card">
+                            <div class="card-heading"><h3>相册封面</h3><p>留空会自动使用相册第一张媒体生成的缩略图；也可以填远程图片 URL，或相对输出目录的本地路径（如 <code>./Background/cover.jpg</code>）。</p></div>
+                            <div id="covers-list" class="covers-list"></div>
+                        </section>
+                    </div>
+                </section>
+
+                <section id="view-fonts" class="admin-view" data-view="fonts" role="tabpanel" aria-labelledby="tab-fonts" hidden>
+                    <div class="section-intro">
+                        <span class="section-icon violet" aria-hidden="true"><strong>Aa</strong></span>
+                        <div><h2>在线字体</h2><p>四个区域全部使用新版在线/自定义字体，不再使用旧版 Brand 专用字体。</p></div>
+                    </div>
+                    <section class="card form-card">
+                        <div class="callout info"><strong>默认组合：Noto Sans SC + Orbitron</strong><span>中文主字体与英文/数字字体可分别设置。可从预设选择，也可以填写自定义字体名、Google Fonts CSS 或字体文件直链；右侧预览只作用于当前后台页面，保存并发布后对所有访客生效。</span></div>
+                        <div id="fonts-editor" class="fonts-editor"></div>
+                    </section>
+                </section>
+
+                <section id="view-footer" class="admin-view" data-view="footer" role="tabpanel" aria-labelledby="tab-footer" hidden>
+                    <div class="section-intro">
+                        <span class="section-icon teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.8 5.12"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07l1.32-1.31"/></svg></span>
+                        <div><h2>页脚第二行链接</h2><p>显示在版权行下方的公开社交链接，可设置名称、URL、图标和顺序。</p></div>
+                    </div>
+                    <section class="card form-card">
+                        <div class="footer-toolbar">
+                            <div>
+                                <label class="switch-row" for="footer-second-line-enabled">
+                                    <input id="footer-second-line-enabled" type="checkbox" checked>
+                                    <span class="switch-ui" aria-hidden="true"></span>
+                                    <span class="switch-copy"><strong>显示页脚第二行公开链接</strong><small>关闭后只隐藏公开社交链接；配置了 GitHub 登录时，Login 管理入口仍会保留。</small></span>
+                                </label>
+                            </div>
+                            <button type="button" id="add-footer-link" class="btn btn-secondary">＋ 添加链接</button>
+                        </div>
+                        <div id="footer-links-manager" class="footer-links-manager"></div>
+                    </section>
+                </section>
+
+                <div id="settings-save-bar" class="save-bar">
+                    <div class="save-copy"><span class="save-check" aria-hidden="true">✓</span><div><strong>保存设置并发布</strong><small>应用到当前页面的修改，提交后自动重新构建画廊。</small></div></div>
+                    <div class="save-actions"><span id="settings-progress" class="muted" aria-live="polite"></span><button type="submit" id="save-settings-btn" class="btn btn-primary">保存设置并发布</button></div>
                 </div>
-                <div id="albums-library" class="library"></div>
+            </form>
+
+            <section id="view-content" class="admin-view" data-view="content" role="tabpanel" aria-labelledby="tab-content" hidden>
+                <div class="section-intro">
+                    <span class="section-icon rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg></span>
+                    <div><h2>相册与媒体管理</h2><p>按相册查看已有文件；勾选后可以删除媒体并立即发布。删除会写入 Git 历史，之后仍可从旧提交恢复。</p></div>
+                </div>
+                <section class="card form-card">
+                    <div class="section-head">
+                        <div class="card-heading"><h3>全部媒体</h3><p>只允许删除相册目录下的受支持媒体文件。</p></div>
+                        <button type="button" id="delete-btn" class="btn btn-danger" disabled>删除所选媒体</button>
+                    </div>
+                    <div id="albums-library" class="library"></div>
+                </section>
             </section>
         </div>
     </main>

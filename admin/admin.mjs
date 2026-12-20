@@ -81,6 +81,7 @@ const state = {
   fontsDraft: defaultSiteFonts(),
   iconData: null,
   iconTargetIndex: null,
+  activeTab: 'upload',
 };
 
 // Gallery 实际存在的四个字体区域；参考 HomePage 的五个区域（品牌栏/副标题在 Gallery 中不存在）。
@@ -111,6 +112,44 @@ function showBanner(message, type = 'info') {
 
 function delay(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 function errorMessage(error) { return error instanceof Error ? error.message : String(error); }
+
+/* ------------------------------------------------------------------ 后台分区导航（共用同一个数据源，不做账号隔离） */
+
+const ADMIN_TAB_NAMES = ['upload', 'site', 'fonts', 'footer', 'content'];
+const SETTINGS_TAB_NAMES = new Set(['site', 'fonts', 'footer']);
+
+function readAdminTabFromLocation() {
+  const name = decodeURIComponent(String(window.location.hash || '').replace(/^#\/?/, ''));
+  return ADMIN_TAB_NAMES.includes(name) ? name : 'upload';
+}
+
+/** 切换后台当前版面；所有版面读写同一份仓库内容与 config.json。 */
+function activateAdminTab(name, { updateHash = true, scroll = true, focusTab = false } = {}) {
+  const target = ADMIN_TAB_NAMES.includes(name) ? name : 'upload';
+  state.activeTab = target;
+  document.querySelectorAll('[data-admin-tab]').forEach((button) => {
+    const active = button.dataset.adminTab === target;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-selected', active ? 'true' : 'false');
+    button.tabIndex = active ? 0 : -1;
+    if (active && focusTab) button.focus();
+  });
+  document.querySelectorAll('.admin-view[data-view]').forEach((panel) => {
+    panel.hidden = panel.dataset.view !== target;
+  });
+  const saveBar = $('settings-save-bar');
+  if (saveBar) saveBar.hidden = !SETTINGS_TAB_NAMES.has(target);
+  const dashboard = $('dashboard');
+  if (dashboard) dashboard.dataset.activeTab = target;
+  if (updateHash) {
+    try {
+      const url = new URL(window.location.href);
+      url.hash = target;
+      window.history.replaceState(window.history.state, document.title, `${url.pathname}${url.search}${url.hash}`);
+    } catch { /* 忽略不可写的历史记录 */ }
+  }
+  if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
 /* ------------------------------------------------------------------ OAuth（参考 HomePage auth.ts） */
 
@@ -909,6 +948,25 @@ function bindEvents() {
   $('icon-picker-close').addEventListener('click', closeIconPicker);
   document.querySelectorAll('[data-icon-close]').forEach((node) => node.addEventListener('click', closeIconPicker));
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !$('icon-picker').hidden) closeIconPicker(); });
+
+  const tabs = Array.from(document.querySelectorAll('[data-admin-tab]'));
+  tabs.forEach((button) => button.addEventListener('click', () => activateAdminTab(button.dataset.adminTab)));
+  const tabsBar = document.querySelector('.admin-tabs');
+  if (tabsBar) {
+    tabsBar.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const index = tabs.findIndex((button) => button.dataset.adminTab === state.activeTab);
+      if (index < 0) return;
+      event.preventDefault();
+      let next = index;
+      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      activateAdminTab(tabs[next].dataset.adminTab, { focusTab: true });
+    });
+  }
+  activateAdminTab(readAdminTabFromLocation(), { updateHash: false, scroll: false });
 }
 
 async function boot() {
