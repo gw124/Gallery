@@ -61,7 +61,7 @@ test('相册名清理：只允许安全顶层目录', () => {
   assert.equal(sanitizeAlbumName('A#B'), 'A#B');
   assert.equal(sanitizeAlbumName('a/b\\c'), 'a_b_c');
   assert.equal(sanitizeAlbumName('bad:name?*"<>|'), 'bad_name______');
-  for (const bad of ['', '   ', '.', '..', '.git', '../escape', 'config.json', '_thumbs', '.github/', 'x'.repeat(81), 'assets', 'Assets', 'themes', 'admin', 'tests', 'docs', 'cloudflare-worker']) {
+  for (const bad of ['', '   ', '.', '..', '.git', '../escape', 'config.json', '_thumbs', '.github/', 'x'.repeat(81), 'assets', 'Assets', 'themes', 'admin', 'tests', 'cloudflare-worker']) {
     assert.throws(() => sanitizeAlbumName(bad), Error, JSON.stringify(bad));
   }
 });
@@ -85,7 +85,7 @@ test('base64 编解码支持 UTF-8 二进制往返', () => {
 test('从 Git 文件树解析相册：只取顶层相册的直接媒体文件', () => {
   const entries = [
     { path: 'config.json', type: 'blob', sha: 'c', size: 10 },
-    { path: '.github/workflows/publish-albums.yml', type: 'blob', sha: 'w', size: 2 },
+    { path: '.github/workflows/Actions.yml', type: 'blob', sha: 'w', size: 2 },
     { path: '_thumbs/x/y.webp', type: 'blob', sha: 't', size: 2 },
     { path: 'Animation/img10.jpg', type: 'blob', sha: 'a', size: 100 },
     { path: 'Animation/img2.jpg', type: 'blob', sha: 'b', size: 200 },
@@ -97,7 +97,6 @@ test('从 Git 文件树解析相册：只取顶层相册的直接媒体文件', 
     { path: 'assets/favicon.svg', type: 'blob', sha: 'i', size: 729 },
     { path: 'themes/simple/demo.png', type: 'blob', sha: 'j', size: 10 },
     { path: 'admin/illustration.png', type: 'blob', sha: 'k', size: 10 },
-    { path: 'docs/screenshot.jpg', type: 'blob', sha: 'l', size: 10 },
   ];
   const albums = listAlbumsFromTree(entries);
   assert.deepEqual(albums.map((a) => [a.name, a.count]), [['Animation', 3], ['Vertical Background', 1]]);

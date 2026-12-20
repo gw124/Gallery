@@ -327,12 +327,10 @@ function checkWriteScope() {
 
 /* ------------------------------------------------------------------ 工作区加载与渲染 */
 
-function tokenOptions() { return {}; }
-
 async function loadWorkspace(preferredAlbum = null) {
   const token = await getValidToken();
-  const snapshot = await getBranchSnapshot(token, REPO.owner, REPO.name, REPO.branch, tokenOptions());
-  const configText = await readRepositoryFile(token, REPO.owner, REPO.name, 'config.json', REPO.branch, tokenOptions());
+  const snapshot = await getBranchSnapshot(token, REPO.owner, REPO.name, REPO.branch);
+  const configText = await readRepositoryFile(token, REPO.owner, REPO.name, 'config.json', REPO.branch);
   const config = parseGalleryConfig(configText);
   state.tree = snapshot.entries;
   state.albums = listAlbumsFromTree(snapshot.entries);
@@ -372,10 +370,6 @@ function syncNewAlbumVisibility() {
   $('new-album-row').hidden = $('album-select').value !== '__new__';
 }
 
-function formatConfigError(error) {
-  return `读取 ${REPO.branch} 分支的 config.json 失败：${errorMessage(error)}`;
-}
-
 function updateFaviconPreview(rawValue) {
   const img = $('favicon-preview');
   if (!img) return;
@@ -401,8 +395,8 @@ function fillSettingsForm() {
   $('setting-footer-link').value = form.footerLink;
   $('setting-favicon').value = form.favicon;
   updateFaviconPreview(form.favicon);
-  // 界面只填写起始年份；兼容读取旧配置的 start-date（可带月日）或 start-year
-  const copyrightSource = String(form.startDate || form.startYear || '').trim();
+  // 界面只填写起始年份；旧配置的 start-date 可能带月日，只取年份显示
+  const copyrightSource = String(form.startDate || '').trim();
   const copyrightYear = copyrightSource.match(/^(\d{4})/);
   $('setting-start-date').value = copyrightYear ? copyrightYear[1] : '';
   state.albumOrderDraft = mergeAlbumOrder(form.albumOrder, state.albums);
@@ -1064,7 +1058,7 @@ async function watchPublish(commitSha) {
     await delay(attempt === 0 ? 1500 : POLL_INTERVAL_MS);
     if (seq !== state.pollSeq) return;
     let run;
-    try { run = await findPublishRun(token, REPO.owner, REPO.name, REPO.branch, commitSha, tokenOptions()); }
+    try { run = await findPublishRun(token, REPO.owner, REPO.name, REPO.branch, commitSha); }
     catch (error) { console.warn('查询发布状态失败：', error); continue; }
     if (!run) { continue; }
     if (run.status === 'completed') {
@@ -1144,7 +1138,6 @@ function collectSettingsForm() {
     footerLink: $('setting-footer-link').value,
     favicon: $('setting-favicon').value.trim(),
     startDate: $('setting-start-date').value.trim(),
-    startYear: '',
     albumOrder: [...(state.albumOrderDraft || [])],
     covers,
     footerSocial: {

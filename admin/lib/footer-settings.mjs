@@ -1,8 +1,8 @@
 /**
  * Gallery Footer 第二行设置（参考 HomePage src/services/footerSettings.ts）。
- * 保存到 albums/config.json 的 footer-social 字段：
+ * 保存到 config.json 的 footer-social 字段：
  *   { "secondLineEnabled": true, "links": [{ name, url, icon, enabled }, ...] }
- * 第一行网站文本/链接仍沿用 footer / footer-link 两个顶层字段，保持老配置兼容。
+ * 第一行网站文本/链接仍使用 footer / footer-link 两个顶层字段。
  */
 
 export const MAX_FOOTER_LINKS = 50;

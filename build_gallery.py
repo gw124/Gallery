@@ -168,8 +168,7 @@ class GalleryBuilder:
         self.footer_link = self._as_text(self.config.get('footer-link'), '#')
         self.favicon = self._normalise_favicon(self.config.get('favicon', DEFAULT_FAVICON))
 
-        # 版权年份配置
-        self.start_year = self.config.get('start-year', None)
+        # 版权起始年份（旧 start-year 字段已移除，仅读取 start-date）
         self.start_date = self.config.get('start-date', None)
 
     @staticmethod
@@ -222,63 +221,41 @@ class GalleryBuilder:
 
     # ------------------------------------------------------------------ 版权年份
     def get_copyright_year(self):
-        """生成版权年份字符串；非法配置只告警并回退，绝不让构建崩溃。"""
+        """由 start-date 生成版权年份；支持 YYYY、YYYY-MM-DD、YYYY/MM/DD、YYYY.MM.DD 与整数年份。"""
         current_year = datetime.now().year
-        start_year = None
-
         raw_date = self.start_date
-        if raw_date not in (None, ''):
+        if raw_date in (None, ''):
+            return str(current_year)
+        parsed_year = None
+        if isinstance(raw_date, bool):
             parsed_year = None
-            if isinstance(raw_date, bool):
-                parsed_year = None
-            elif isinstance(raw_date, int):
-                parsed_year = raw_date
-            elif isinstance(raw_date, float):
-                if raw_date.is_integer():
-                    parsed_year = int(raw_date)
-            elif isinstance(raw_date, str):
-                text = raw_date.strip()
-                try:
-                    if '-' in text:
-                        parsed_year = datetime.strptime(text, '%Y-%m-%d').year
-                    elif '/' in text:
-                        parsed_year = datetime.strptime(text, '%Y/%m/%d').year
-                    elif '.' in text:
-                        parsed_year = datetime.strptime(text, '%Y.%m.%d').year
-                    elif text.isdigit():
-                        parsed_year = int(text)
-                except ValueError:
-                    parsed_year = None
-            if parsed_year is not None and 1 <= parsed_year <= 9999:
-                start_year = parsed_year
-            else:
-                print(f"⚠️  警告: 无法解析start-date '{raw_date}'，将忽略此配置")
-
-        if start_year is None and self.start_year is not None and not isinstance(self.start_year, bool):
-            raw_year = self.start_year
-            parsed_year = None
+        elif isinstance(raw_date, int):
+            parsed_year = raw_date
+        elif isinstance(raw_date, float):
+            if raw_date.is_integer():
+                parsed_year = int(raw_date)
+        elif isinstance(raw_date, str):
+            text = raw_date.strip()
             try:
-                if isinstance(raw_year, int):
-                    parsed_year = raw_year
-                elif isinstance(raw_year, float) and raw_year.is_integer():
-                    parsed_year = int(raw_year)
-                elif isinstance(raw_year, str) and raw_year.strip().isdigit():
-                    parsed_year = int(raw_year.strip())
-            except (TypeError, ValueError):
+                if '-' in text:
+                    parsed_year = datetime.strptime(text, '%Y-%m-%d').year
+                elif '/' in text:
+                    parsed_year = datetime.strptime(text, '%Y/%m/%d').year
+                elif '.' in text:
+                    parsed_year = datetime.strptime(text, '%Y.%m.%d').year
+                elif text.isdigit():
+                    parsed_year = int(text)
+            except ValueError:
                 parsed_year = None
-            if parsed_year is not None and 1 <= parsed_year <= 9999:
-                start_year = parsed_year
-            else:
-                print(f"⚠️  警告: 无法解析start-year '{raw_year}'，将忽略此配置")
-
-        if start_year is None:
+        if parsed_year is None or not 1 <= parsed_year <= 9999:
+            print(f"⚠️  警告: 无法解析start-date '{raw_date}'，将忽略此配置")
             return str(current_year)
-        if start_year > current_year:
-            print(f"⚠️  警告: 开始年份 {start_year} 大于当前年份 {current_year}，将使用当前年份")
+        if parsed_year > current_year:
+            print(f"⚠️  警告: 开始年份 {parsed_year} 大于当前年份 {current_year}，将使用当前年份")
             return str(current_year)
-        if start_year == current_year:
+        if parsed_year == current_year:
             return str(current_year)
-        return f"{start_year}-{current_year}"
+        return f"{parsed_year}-{current_year}"
 
     # ------------------------------------------------------------------ 扫描
     @staticmethod
@@ -360,7 +337,7 @@ class GalleryBuilder:
             print('⚠️  警告: galleries 配置不是对象，已忽略')
             galleries_config = {}
 
-        reserved_names = {'assets', 'themes', 'admin', 'tests', 'docs', 'cloudflare-worker'}
+        reserved_names = {'assets', 'themes', 'admin', 'tests', 'cloudflare-worker'}
         reserved_dirs = {(self.project_dir / name).resolve() for name in reserved_names}
         reserved_dirs.update((self.input_dir / name).resolve() for name in reserved_names)
         albums = []
@@ -455,7 +432,6 @@ class GalleryBuilder:
                     length += 2
                     key = 'g-' + digest[:length]
             taken.add(key.casefold())
-            album['key'] = key
             page = f'album_{key}.html'
             album['page'] = page
             album['page_url'] = quote_segment(page)
@@ -463,8 +439,6 @@ class GalleryBuilder:
             for index, media in enumerate(album['media']):
                 media_hash = hashlib.md5(media['name'].encode('utf-8')).hexdigest()[:8]
                 media_page = f'media_{key}_{index}_{media_hash}.html'
-                media['index'] = index
-                media['hash'] = media_hash
                 media['page'] = media_page
                 media['page_url'] = quote_segment(media_page)
 

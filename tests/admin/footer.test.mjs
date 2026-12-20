@@ -104,7 +104,7 @@ test('从 config 读取 footer-social：缺失/非法回退默认，合法值规
 
 test('保存设置会写入/保留 footer-social，并沿用整体校验', () => {
   const original = { input: './', output: './build_output', title: 'T', footer: 'F', 'footer-link': 'https://image.example', 'footer-social': { secondLineEnabled: true, links: [{ name: 'Old', url: 'https://old.test', icon: 'Link', enabled: true }] } };
-  const base = { title: 'T', footer: 'F', footerLink: 'https://image.example', startDate: '', startYear: '', covers: {} };
+  const base = { title: 'T', footer: 'F', footerLink: 'https://image.example', startDate: '', covers: {} };
   // 未提供 footerSocial：保留原字段
   assert.deepEqual(applyGallerySettings(original, base)['footer-social'], original['footer-social']);
   const next = applyGallerySettings(original, { ...base, footerSocial: { secondLineEnabled: false, links: [{ name: ' New ', url: ' mailto:a@b.com ', icon: 'Envelope', enabled: false }] } });

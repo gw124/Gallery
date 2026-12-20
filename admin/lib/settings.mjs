@@ -76,15 +76,6 @@ export function validateStartDate(value) {
   return text;
 }
 
-export function validateStartYear(value) {
-  const text = requireText(value, '版权起始年份', { max: 4 });
-  if (!text) return '';
-  if (!/^\d{1,4}$/.test(text)) throw new Error('版权起始年份必须是 1-4 位数字');
-  const year = Number(text);
-  if (!validDate(year, 1, 1)) throw new Error('版权起始年份无效');
-  return String(year);
-}
-
 /** 封面允许 http(s) 地址、// 协议相对地址、相对输出目录的本地路径；拒绝其它协议。 */
 export function validateCover(value) {
   const text = requireText(value, '相册封面', { max: 2048 });
@@ -129,7 +120,6 @@ export function formFromConfig(config) {
     footerLink: typeof config['footer-link'] === 'string' ? config['footer-link'] : '#',
     favicon: typeof config.favicon === 'string' && config.favicon.trim() ? config.favicon.trim() : DEFAULT_FAVICON,
     startDate: config['start-date'] == null ? '' : String(config['start-date']),
-    startYear: config['start-year'] == null ? '' : String(config['start-year']),
     albumOrder,
     galleries: JSON.parse(JSON.stringify(galleries)),
     footerSocial: footerSocialFromConfig(config),
@@ -145,7 +135,7 @@ export function coverForAlbum(config, albumName) {
 
 /**
  * 把后台表单合并回原始配置，保留 input/output 等未编辑字段和未知相册的旧封面。
- * form: { title, footer, footerLink, favicon, startDate, startYear, albumOrder, covers: {album: cover}, footerSocial, fonts }
+ * form: { title, footer, footerLink, favicon, startDate, albumOrder, covers: {album: cover}, footerSocial, fonts }
  */
 export function applyGallerySettings(original, form) {
   if (!isPlainObject(original)) throw new Error('原始配置无效');
@@ -161,9 +151,8 @@ export function applyGallerySettings(original, form) {
   }
 
   const startDate = validateStartDate(form.startDate ?? '');
-  const startYear = validateStartYear(form.startYear ?? '');
   if (startDate) next['start-date'] = startDate; else delete next['start-date'];
-  if (startYear) next['start-year'] = Number(startYear); else delete next['start-year'];
+  delete next['start-year']; // 旧字段已废弃：版权起始年份统一由 start-date 保存
 
   // 相册手动排序：只保存 album-order 列表；旧试验性的 album-sort 方案字段在保存时清理
   delete next['album-sort'];

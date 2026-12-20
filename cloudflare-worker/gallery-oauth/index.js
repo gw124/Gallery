@@ -5,7 +5,7 @@
  * 1. 用服务端保存的 Client Secret 把 GitHub 授权码换成 access token
  * 2. 只允许 ADMIN_USERS 中的 GitHub 用户名登录（个人站点，无注册、无游客）
  * 3. 支持 refresh_token 续期；刷新时同样重新校验管理员身份
- * 4. token 返回给 Gallery 后台页面，由管理员浏览器调用 GitHub Git Data API 写入 albums 分支
+ * 4. token 返回给 Gallery 后台页面，由管理员浏览器调用 GitHub Git Data API 写入配置的内容分支（本仓库为 main）
  *
  * 环境变量 / Secret（详见同目录 README.md）：
  * - GITHUB_CLIENT_ID      Gallery 专用 GitHub OAuth App Client ID（普通变量）

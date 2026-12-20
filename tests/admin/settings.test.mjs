@@ -6,7 +6,6 @@ import {
   applyGallerySettings,
   serializeGalleryConfig,
   validateStartDate,
-  validateStartYear,
   validateCover,
   validateAlbumOrder,
   replacePathReference,
@@ -30,7 +29,7 @@ function sampleConfig() {
 function validForm(overrides = {}) {
   return {
     title: 'Wen Gallery', footer: 'GALLERY.GW124.TOP', footerLink: 'https://image.gw124.com',
-    startDate: '2024-06-01', startYear: '',
+    startDate: '2024-06-01',
     covers: { Animation: 'https://cdn.example.com/a.jpg' }, ...overrides,
   };
 }
@@ -39,7 +38,6 @@ test('读取现有配置为表单并保留带空格的合法远程封面', () =>
   const form = formFromConfig(sampleConfig());
   assert.equal(form.title, 'Image Gallery');
   assert.equal(form.startDate, '2025-10-01');
-  assert.equal(form.startYear, '');
   assert.deepEqual(form.albumOrder, []);
   assert.equal('albumSort' in form, false);
   assert.equal('titleFont' in form, false);
@@ -49,10 +47,9 @@ test('读取现有配置为表单并保留带空格的合法远程封面', () =>
   assert.throws(() => formFromConfig([]), /顶层必须是对象/);
 });
 
-test('保存自定义设置：更新标题/页脚/日期/封面，清理旧字体字段并保留 input/output 与未知相册配置', () => {
-  const original = sampleConfig();
+test('保存自定义设置：更新标题/页脚/日期/封面，清理旧字体与 start-year 字段并保留 input/output 与未知相册配置', () => {
+  const original = { ...sampleConfig(), 'start-year': 2019 };
   const next = applyGallerySettings(original, validForm({
-    startYear: '2020',
     footerLink: 'mailto:me@example.com',
     covers: {
       Animation: '  ./Animation/custom.webp  ',
@@ -66,8 +63,7 @@ test('保存自定义设置：更新标题/页脚/日期/封面，清理旧字�
   assert.equal(next.input, './');
   assert.equal(next.output, './build_output');
   assert.equal(next['start-date'], '2024-06-01');
-  assert.equal(next['start-year'], 2020);
-  assert.equal(typeof next['start-year'], 'number');
+  assert.equal('start-year' in next, false);
   assert.equal('title-font' in next, false);
   assert.equal('footer-font' in next, false);
   assert.equal('global-font' in next, false);
@@ -87,9 +83,9 @@ test('只改全局字段时保留未知相册和带其它自定义键的封面�
   assert.deepEqual(next.galleries.Legacy, { cover: './Legacy/cover.jpg', note: 'keep' });
 });
 
-test('清空全部封面后移除 galleries；清空日期/年份后回退默认', () => {
+test('清空全部封面后移除 galleries；清空日期后回退默认', () => {
   const original = { input: './', output: './out', galleries: { A: { cover: 'x.jpg' } } };
-  const next = applyGallerySettings(original, validForm({ startDate: '', startYear: '', covers: { A: '' } }));
+  const next = applyGallerySettings(original, validForm({ startDate: '', covers: { A: '' } }));
   assert.equal(next.galleries, undefined);
   assert.equal(next['start-date'], undefined);
   assert.equal(next['start-year'], undefined);
@@ -109,12 +105,9 @@ test('设置校验拒绝空标题、危险链接、非法日期与封面协议',
     assert.throws(() => validateStartDate(date), Error, date);
   }
   for (const date of ['', '2020', '2020-02-29', '2020/12/31', '2020.1.2']) assert.doesNotThrow(() => validateStartDate(date), date);
-  for (const year of ['abc', '12345', '0000', '-1']) assert.throws(() => validateStartYear(year), Error, year);
-  assert.equal(validateStartYear('2025'), '2025');
   for (const cover of ['javascript:alert(1)', 'data:image/png;base64,xxx', 'vbscript:x']) assert.throws(() => validateCover(cover), Error, cover);
   for (const cover of ['', 'https://example.com/a b.jpg', './A/cover.png', '/A/cover.png', '//cdn.example.com/x.jpg']) assert.doesNotThrow(() => validateCover(cover), cover);
   assert.equal(validateStartDate(''), '');
-  assert.equal(validateStartYear(''), '');
 });
 
 test('序列化输出为可重新读取的格式化 JSON 并以换行结尾', () => {

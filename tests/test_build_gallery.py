@@ -77,11 +77,10 @@ class CopyrightYearTests(GalleryTestBase):
         config_path = self.write_config(**overrides)
         return GalleryBuilder(config_path).get_copyright_year()
 
-    def test_start_year_accepts_number_and_numeric_string(self):
+    def test_numeric_start_date_accepts_int_and_numeric_string(self):
         year = datetime.now().year
-        self.assertEqual(self.copyright_for(**{'start-date': None, 'start-year': 2000}), f'2000-{year}')
-        self.assertEqual(self.copyright_for(**{'start-date': None, 'start-year': '2000'}), f'2000-{year}')
-        self.assertEqual(self.copyright_for(**{'start-date': None, 'start-year': '2000'}), f'2000-{year}')
+        self.assertEqual(self.copyright_for(**{'start-date': 2000}), f'2000-{year}')
+        self.assertEqual(self.copyright_for(**{'start-date': '2000'}), f'2000-{year}')
 
     def test_start_date_supported_formats(self):
         year = datetime.now().year
@@ -92,20 +91,21 @@ class CopyrightYearTests(GalleryTestBase):
     def test_invalid_and_future_values_do_not_crash(self):
         year = datetime.now().year
         self.assertEqual(self.copyright_for(**{'start-date': '2000-13-99'}), str(year))
-        self.assertEqual(self.copyright_for(**{'start-year': 'not-a-year', 'start-date': None}), str(year))
-        self.assertEqual(self.copyright_for(**{'start-year': True, 'start-date': None}), str(year))
-        self.assertEqual(self.copyright_for(**{'start-year': year + 5, 'start-date': None}), str(year))
+        self.assertEqual(self.copyright_for(**{'start-date': 'bad'}), str(year))
+        self.assertEqual(self.copyright_for(**{'start-date': True}), str(year))
         self.assertEqual(self.copyright_for(**{'start-date': str(year + 5)}), str(year))
+        self.assertEqual(self.copyright_for(**{'start-date': None}), str(year))
 
-    def test_invalid_start_date_falls_back_to_start_year(self):
+    def test_removed_start_year_field_is_ignored(self):
         year = datetime.now().year
-        result = self.copyright_for(**{'start-date': 'bad', 'start-year': '2001'})
-        self.assertEqual(result, f'2001-{year}')
+        result = self.copyright_for(**{'start-date': None, 'start-year': 2001})
+        self.assertEqual(result, str(year))
+        self.assertEqual(self.copyright_for(**{'start-date': 'bad', 'start-year': '2001'}), str(year))
 
 
 class BasicBuildTests(GalleryTestBase):
     def test_cli_accepts_explicit_content_config(self):
-        """发布流用 --config 指向独立内容目录（albums 分支），主题仍来自代码仓库。"""
+        """发布流可用 --config 指向独立内容目录，主题仍来自代码仓库。"""
         self.add_image('内容相册', 'one.png')
         config_path = self.write_config(title='独立内容构建')
         build_gallery.main(['--config', str(config_path)])
@@ -195,7 +195,7 @@ class FaviconTests(GalleryTestBase):
 
     def test_reserved_source_directories_never_appear_as_albums(self):
         self.add_image('Real Album', 'a.png')
-        for reserved in ('assets', 'themes', 'admin', 'tests', 'docs', 'cloudflare-worker'):
+        for reserved in ('assets', 'themes', 'admin', 'tests', 'cloudflare-worker'):
             folder = self.root / reserved
             folder.mkdir(parents=True, exist_ok=True)
             (folder / 'source-icon.png').write_bytes(png_bytes())

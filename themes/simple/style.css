@@ -14,7 +14,6 @@
   --text-color: #2c3e50;
   --text-muted: #7f8c8d;
   --border-color: #e1e8ed;
-  --border-radius: 8px;
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   --shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.15);
 }
@@ -175,7 +174,7 @@ body {
   background-clip: text;
 }
 
-/* 卡片区域字体：旧配置默认继承全局字体，后台可单独设置在线字体 */
+/* 卡片区域字体：后台可单独设置的在线字体 */
 .album-title,
 .album-count {
   font-family: var(--cards-font, var(--global-font));
@@ -189,58 +188,6 @@ body {
 
 .album a:hover {
   text-decoration: none;
-}
-
-/* 默认缩略图样式 */
-.album.default-thumbnail {
-  position: relative;
-}
-
-.album.default-thumbnail::after {
-  content: "默认预览图";
-  position: absolute;
-  bottom: 8px;
-  right: 8px;
-  background: rgba(0, 0, 0, 0.7);
-  color: white;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 0.7rem;
-  font-weight: 500;
-}
-
-/* 视频播放按钮 */
-.video-play-button {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 50px;
-  height: 50px;
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-}
-
-.video-play-button:hover {
-  background: #ffffff;
-  transform: translate(-50%, -50%) scale(1.05);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
-.video-play-button::before {
-  content: '';
-  width: 0;
-  height: 0;
-  border-left: 16px solid var(--primary-color);
-  border-top: 10px solid transparent;
-  border-bottom: 10px solid transparent;
-  margin-left: 3px;
 }
 
 /* 分页样式 */
@@ -545,29 +492,6 @@ body {
   }
 }
 
-/* 加载动画 */
-.loading {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 200px;
-}
-
-.loading::after {
-  content: '';
-  width: 32px;
-  height: 32px;
-  border: 3px solid #f0f0f0;
-  border-top: 3px solid var(--secondary-color);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
 /* 相册头部样式 */
 .album-header {
   margin-bottom: 2rem;
@@ -579,70 +503,6 @@ body {
   color: var(--primary-color);
   margin: 0 0 1rem 0;
   font-family: var(--title-font) !important;
-}
-
-.album-description {
-  color: var(--text-muted);
-  font-size: 1.1rem;
-  margin: 0;
-}
-
-/* 媒体网格样式 */
-.media-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 24px;
-  margin: 32px 0;
-}
-
-.media-item {
-  background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: var(--shadow);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  position: relative;
-  backdrop-filter: blur(10px);
-}
-
-.media-item:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-hover);
-  border-color: rgba(52, 152, 219, 0.2);
-}
-
-.media-thumbnail {
-  position: relative;
-  overflow: hidden;
-  height: 200px;
-  background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
-}
-
-.media-thumbnail img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.3s ease;
-  filter: brightness(1.02) contrast(1.05);
-}
-
-.media-item:hover .media-thumbnail img {
-  transform: scale(1.05);
-}
-
-.media-info {
-  padding: 1.5rem;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(10px);
-}
-
-.media-title {
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: var(--primary-color);
-  margin: 0 0 0.5rem 0;
-  letter-spacing: -0.1px;
 }
 
 .media-date {
@@ -680,44 +540,6 @@ body {
   color: var(--primary-color);
   margin: 0 0 1rem 0;
   font-family: var(--title-font) !important;
-}
-
-.media-description {
-  color: var(--text-muted);
-  font-size: 1.1rem;
-  line-height: 1.6;
-  margin: 1rem 0;
-}
-
-/* 导航按钮样式 */
-.navigation {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin: 2rem 0;
-}
-
-.nav-btn {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1.5rem;
-  background: var(--card-background);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  color: var(--primary-color);
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  text-decoration: none;
-}
-
-.nav-btn:hover {
-  background: var(--secondary-color);
-  color: white;
-  border-color: var(--secondary-color);
-  transform: translateY(-1px);
 }
 
 /* 空画廊提示 */

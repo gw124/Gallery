@@ -135,7 +135,7 @@ test('config.fonts 读取/保存：缺失默认新版在线字体、旧字段忽
   const form = formFromConfig(original);
   assert.deepEqual(form.fonts, validateSiteFonts(valid));
   assert.equal('titleFont' in form, false);
-  const base = { title: 'T', footer: 'F', footerLink: 'https://e.test', startDate: '', startYear: '', covers: {} };
+  const base = { title: 'T', footer: 'F', footerLink: 'https://e.test', startDate: '', covers: {} };
   // 未提交 fonts 时保留原有 fonts；提交时只写 fontA/fontB，清理全部旧字段
   assert.deepEqual(applyGallerySettings(original, base).fonts, valid);
   const nextFonts = fontsWith({ global: { fontA: '幼圆', fontB: 'Georgia' }, footer: { fontA: 'LXGW WenKai TC', fontB: 'JetBrains Mono' } });

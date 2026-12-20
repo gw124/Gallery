@@ -136,8 +136,7 @@ Gallery/
 | `footer` | string | 页脚显示名称 | `Gallery` |
 | `footer-link` | string | 页脚链接；仅允许 `http(s)`、`mailto` 或无协议相对地址，其余回退 `#` | `#` |
 | `favicon` | string | 浏览器标签页图标链接：`http(s)`、`//` 协议相对地址或站内相对路径；拒绝 `javascript:` / `data:` / `ftp:`、带账号密码的 URL、空白/引号/尖括号/反引号/反斜杠和超长值。留空、缺失或非法时回退内置 `./assets/favicon.svg` | `./assets/favicon.svg` |
-| `start-date` | string / 数字 | 版权起始日期，支持 `YYYY-MM-DD`、`YYYY/MM/DD`、`YYYY.MM.DD`、`YYYY` | 空（仅当前年份） |
-| `start-year` | 数字 / 数字字符串 | 版权起始年份；`start-date` 有效时优先使用它 | 空 |
+| `start-date` | string / 数字 | 版权起始年份，支持 `YYYY`、`YYYY-MM-DD`、`YYYY/MM/DD`、`YYYY.MM.DD`；旧 `start-year` 已移除，读取时忽略并在后台保存时清理 | 空（仅当前年份） |
 | `album-order` | string[] | 手动相册顺序，元素为相册文件夹名（如 `["Video","Animation","01-精选"]`）；列出的按数组顺序排前，未列出的新相册按默认规则排最后；忽略非法/重复项。旧试验性 `album-sort` 字段已废弃并在后台保存时清理 | `[]`（回退默认顺序） |
 | `fonts` | object | 新版在线字体四区域设置：`header` / `cards` / `global` / `footer`，每项 `{fontA, fontB}`；始终使用 `fontB` 英文/数字优先 + `fontA` 中文/主字体 + 系统中文字体回退。旧 `useDedicated` 与 `title-font/footer-font/global-font` 已废弃并被忽略 | 四区域均为 Noto Sans SC + Orbitron |
 | `galleries` | object | 相册封面配置，键为完整文件夹名 | `{}` |
@@ -234,7 +233,7 @@ python build_gallery.py
 - **Footer 第二行设置（参考 HomePage）**：后台可开关第二行公开链接；每条可改名称、URL、xicon 图标（224 个图标弹窗，可按 `github`、`邮箱`、`音乐`、`rocket` 等中英文搜索），可显示/隐藏、上移/下移、删除、添加（最多 50 条），草稿操作与 HomePage 的 Footer 设置一致。保存后写入 `config.json` 的 `footer-social`，前台所有页面页脚同步更新。
 - **字体设置（参考 HomePage）**：后台四个字体区域卡片（网站主标题 / 相册卡片 / 全局正文 / 页脚）全部使用新版在线/自定义字体，每区有中文预设下拉、英文数字预设下拉、两个自定义输入框和即时预览；没有旧式专用字体开关或后备字段。默认 Noto Sans SC + Orbitron，可选预设或输入字体名/Google CSS/字体文件直链；后台会即时加载预设/直链到当前浏览器预览。保存写入 `config.json` 的 `fonts`（仅 `fontA`、`fontB`），构建时输出静态字体栈和所需资源。
 - **媒体管理**：按相册展开已有文件，支持「全选全部媒体」、跨相册批量勾选删除；支持重命名整个相册或单个媒体文件。相册重命名通过 Git 树在同一提交内移动全部已有 blob（不重新上传大文件），并同步迁移 `config.json` 的相册键、封面路径与手动排序；媒体重命名保留原扩展名，引用它的封面也会同步更新，统一自动发布。
-- **内容管理边界**：`assets`、`themes`、`admin`、`tests`、`docs`、`cloudflare-worker` 是程序/资源保留目录，后台内容管理与生成器都不会把它们识别为相册，也不能用这些名称新建或重命名相册；新增内置 favicon 不会误入相册列表。
+- **内容管理边界**：`assets`、`themes`、`admin`、`tests`、`cloudflare-worker` 是程序/资源保留目录，后台内容管理与生成器都不会把它们识别为相册，也不能用这些名称新建或重命名相册；新增内置 favicon 不会误入相册列表。
 - **配额与边界**：单图 ≤ 50MB、单视频 ≤ 95MB、每批 ≤ 20 个文件且合计 ≤ 200MB；仅接受生成器支持的媒体扩展名，清理文件名/相册名中的路径分隔符、隐藏目录、保留名。原图仍进入公开 Git 历史，大视频长期建议对象存储。
 
 ### 一次性配置（必须完成才能登录）
@@ -245,7 +244,7 @@ python build_gallery.py
 4. 向 `main` 推一次提交，或在 Actions 页手动运行 **Gallery checks and GitHub Pages deploy**。构建把公开配置注入 `admin/config.js`，Footer 的 `Login` 即可用。
 
 > 安全：OAuth scope 为 `public_repo read:user`，允许该管理员 token 读写其账号下所有公开仓库；token 按 HomePage 同款模式存于管理员浏览器 `localStorage`（键 `gallery_admin_github_auth_v1`），退出时清除。Worker 不保存媒体、不持有写入 token。不要引入不可信第三方脚本，不要在不可信设备登录。OAuth 首次会短暂跳转 GitHub 授权页同意一次，回到画廊后台后上传/设置/发布全部在站内完成，无需到 GitHub 做任何文件操作。
-> Fork 用户需配置自己的 OAuth App / Worker / Variables；未配置时后台自动禁用，不影响前台。旧的 PicList/PAT 手动上传仍可作为后备，提交到内容分支即可。更详细架构与容量边界见 [docs/github-login-upload.md](docs/github-login-upload.md)。
+> Fork 用户需配置自己的 OAuth App / Worker / Variables；未配置时后台自动禁用，不影响前台。部署与变量说明见 [OAuth Worker 文档](cloudflare-worker/gallery-oauth/README.md)。
 
 ## 🛠️ 开发
 
