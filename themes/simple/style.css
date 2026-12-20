@@ -39,21 +39,34 @@ body {
   line-height: 1.6;
 }
 
-/* 头部样式：透明标题区，无背景装饰 */
+/* 头部样式：透明背景、黑色标题，底部细线与页脚顶部分隔线呼应 */
 .header {
+  --header-rule-color: #1e293b;
   background: transparent;
   padding: 1.5rem 0;
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 1000;
   width: 100%;
   border: 0;
   box-shadow: none;
 }
 
+.header::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 85%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent 0%, var(--header-rule-color) 20%, var(--header-rule-color) 80%, transparent 100%);
+  opacity: 0.55;
+}
+
 .header h1 {
   text-align: center;
-  color: #173a63;
+  color: #000;
   font-size: 3.5rem;
   font-weight: 500;
   margin: 0 auto;
@@ -61,11 +74,11 @@ body {
   letter-spacing: 0.01em;
   font-family: var(--title-font) !important;
   max-width: 1400px;
-  background: linear-gradient(118deg, #172f52 0%, #235b9e 48%, #0f766e 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 3px 9px rgba(35, 91, 158, 0.12));
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+  filter: none;
 }
 
 /* 主要内容区域 */
