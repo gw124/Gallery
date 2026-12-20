@@ -1,0 +1,14 @@
+name = "githb-gallery"
+main = "index.js"
+compatibility_date = "2024-01-01"
+
+# 非敏感变量优先在 Cloudflare Dashboard → Worker → Settings → Variables and Secrets 配置，
+# 也可以取消下面 [vars] 的注释后填值再部署。
+#
+# [vars]
+# GITHUB_CLIENT_ID = "Gallery 专用 GitHub OAuth App 的 Client ID"
+# ALLOWED_ORIGINS = "https://image.gw124.com,http://localhost:8000"
+# ADMIN_USERS = "GWen124"
+#
+# GITHUB_CLIENT_SECRET 是密钥，绝不写进本文件或提交到仓库：
+#   wrangler secret put GITHUB_CLIENT_SECRET --name githb-gallery

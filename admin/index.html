@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Gallery 管理后台</title>
+    <link rel="stylesheet" href="./admin.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">▦</span>
+            <div><strong>Gallery 管理后台</strong><small>上传即提交到 GitHub · 自动构建发布</small></div>
+        </div>
+        <div id="user-area" class="user-area" hidden>
+            <img id="user-avatar" alt="" width="32" height="32">
+            <span id="user-login"></span>
+            <button type="button" id="logout-btn" class="btn btn-ghost">退出登录</button>
+        </div>
+    </header>
+
+    <main class="page">
+        <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
+
+        <section id="config-warning" class="card notice" hidden></section>
+
+        <section id="login-view" class="card login-card">
+            <h1>管理员登录</h1>
+            <p>使用 GitHub 管理员账号授权后，即可在这个页面直接上传图片/视频、修改画廊设置并发布，不需要到 GitHub 网页上操作。</p>
+            <p class="muted">登录只用于确认管理员身份与获得写入 <code>albums</code> 内容分支的权限；图片不会进入 <code>main</code> 代码分支。</p>
+            <button type="button" id="login-btn" class="btn btn-primary btn-large">使用 GitHub 登录</button>
+            <div id="login-progress" class="muted" aria-live="polite"></div>
+        </section>
+
+        <div id="dashboard" hidden>
+            <section class="overview card">
+                <div>
+                    <span class="label">内容仓库</span>
+                    <strong id="repo-label"></strong>
+                </div>
+                <div>
+                    <span class="label">内容分支</span>
+                    <strong id="branch-label"></strong>
+                </div>
+                <div>
+                    <span class="label">当前媒体</span>
+                    <strong id="stats-label">—</strong>
+                </div>
+                <button type="button" id="refresh-btn" class="btn btn-ghost">刷新内容</button>
+            </section>
+
+            <div class="two-columns">
+                <section class="card">
+                    <h2>上传图片 / 视频</h2>
+                    <p class="muted">支持 JPG、PNG、GIF、WebP、BMP、TIFF、SVG 与 MP4、WebM、MOV、AVI、WMV、FLV、MKV、M4V。单张图片 ≤ 50MB，单个视频 ≤ 95MB；每次最多 20 个文件、合计 ≤ 200MB。</p>
+                    <div class="form-row">
+                        <label for="album-select">上传到相册</label>
+                        <select id="album-select"></select>
+                    </div>
+                    <div class="form-row" id="new-album-row" hidden>
+                        <label for="new-album-name">新相册名称</label>
+                        <input id="new-album-name" type="text" maxlength="80" placeholder="例如：03-旅行照片">
+                        <small class="muted">文件夹名即相册名；以「数字-」开头可控制排序，页面会自动隐藏序号。</small>
+                    </div>
+                    <label id="drop-zone" class="drop-zone" for="file-input">
+                        <input id="file-input" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.bmp,.webp,.tiff,.svg,.mp4,.avi,.mov,.wmv,.flv,.webm,.mkv,.m4v">
+                        <span class="drop-icon" aria-hidden="true">⇧</span>
+                        <strong>点击选择文件，或把图片 / 视频拖到这里</strong>
+                        <small>原文件会直接保存到 albums 分支；同名文件自动追加 -2、-3，不会覆盖已有媒体。</small>
+                    </label>
+                    <div id="upload-queue" class="queue"></div>
+                    <div class="actions">
+                        <button type="button" id="upload-btn" class="btn btn-primary" disabled>上传并发布</button>
+                        <span id="upload-progress" class="muted" aria-live="polite"></span>
+                    </div>
+                </section>
+
+                <section class="card status-card">
+                    <h2>发布状态</h2>
+                    <div id="publish-status" class="publish-status idle">尚未在本页面发布内容</div>
+                    <p class="muted">点击上传或保存后，后台会先提交到 <code>albums</code> 分支，再自动调用 <code>main</code> 的发布工作流。通常需要 1–2 分钟完成构建和上线，请不要在上传过程中关闭页面。</p>
+                    <a class="live-link" href="../" target="_blank" rel="noopener">打开前台画廊 ↗</a>
+                </section>
+            </div>
+
+            <section class="card">
+                <h2>画廊自定义设置</h2>
+                <p class="muted">这里对应 <code>albums/config.json</code>。保存后所有访客看到同一份已发布设置；只改设置不会影响 <code>main</code> 的模板配置。</p>
+                <form id="settings-form" novalidate>
+                    <div class="settings-grid">
+                        <div class="form-row">
+                            <label for="setting-title">网站标题</label>
+                            <input id="setting-title" type="text" maxlength="120" required>
+                        </div>
+                        <div class="form-row">
+                            <label for="setting-footer">页脚名称</label>
+                            <input id="setting-footer" type="text" maxlength="120" required>
+                        </div>
+                        <div class="form-row">
+                            <label for="setting-footer-link">页脚链接</label>
+                            <input id="setting-footer-link" type="text" maxlength="2048" placeholder="https://image.gw124.com">
+                        </div>
+                        <div class="form-row">
+                            <label for="setting-start-date">版权起始日期</label>
+                            <input id="setting-start-date" type="text" maxlength="10" placeholder="YYYY-MM-DD（留空用当前年份）">
+                        </div>
+                        <div class="form-row">
+                            <label for="setting-start-year">版权起始年份（备选）</label>
+                            <input id="setting-start-year" type="text" maxlength="4" inputmode="numeric" placeholder="YYYY">
+                        </div>
+                        <div class="form-row">
+                            <label for="setting-title-font">网站标题专用字体（旧式后备）</label>
+                            <input id="setting-title-font" type="text" maxlength="200" list="font-presets" placeholder="brand 或 CSS 字体栈">
+                        </div>
+                        <div class="form-row">
+                            <label for="setting-footer-font">页脚专用字体（旧式后备）</label>
+                            <input id="setting-footer-font" type="text" maxlength="200" list="font-presets">
+                        </div>
+                        <div class="form-row">
+                            <label for="setting-global-font">全局专用字体（旧式后备）</label>
+                            <input id="setting-global-font" type="text" maxlength="200" list="font-presets">
+                        </div>
+                    </div>
+                    <datalist id="font-presets">
+                        <option value="brand"></option>
+                        <option value="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif"></option>
+                    </datalist>
+                    <p class="muted small">旧式专用字体：填 <code>brand</code> 使用内置 Brand 字体，留空使用系统字体栈。当下面某区域勾选「使用专用字体」时，该区域会改用这里的后备字体（站标→标题专用、相册卡片/全局正文→全局专用、页脚→页脚专用）。</p>
+
+                    <div class="fonts-online-editor">
+                        <h3>在线字体设置（参考 HomePage）</h3>
+                        <p class="muted small">每个区域独立配置：<strong>中文/主字体 fontA</strong> 与 <strong>英文/数字 fontB</strong>（放在字体栈首位，中文自动回退 fontA）。可从预设下拉快速选择 Google Fonts，也可以填自定义字体名、Google Fonts CSS 链接或 .ttf/.woff/.woff2/.otf 直链。关闭「使用专用字体」开关后才会采用右侧在线/自定义字体；下面预览仅作用于当前后台页面，点击「保存设置并发布」才对所有访客生效。</p>
+                        <div id="fonts-editor" class="fonts-editor"></div>
+                    </div>
+
+                    <div class="footer-social-editor">
+                        <h3>Footer 第二行链接</h3>
+                        <p class="muted small">参考 HomePage / NavHub：版权第一行下面展示公开社交链接，每个链接可设置名称、URL、图标，并支持显示/隐藏、上移、下移、删除、新增，最多 50 个。保存后对所有访客生效。</p>
+                        <label class="switch-row" for="footer-second-line-enabled">
+                            <input id="footer-second-line-enabled" type="checkbox" checked>
+                            <span>显示 Footer 第二行公开链接</span>
+                        </label>
+                        <p class="muted small">关闭后只隐藏公开社交链接；配置了 GitHub 登录时，页脚的 Login 管理入口仍会保留，避免无法再次进入后台。</p>
+                        <div id="footer-links-manager" class="footer-links-manager"></div>
+                        <button type="button" id="add-footer-link" class="btn btn-secondary">＋ 添加链接</button>
+                    </div>
+
+                    <h3>相册封面</h3>
+                    <p class="muted small">留空表示使用相册第一张媒体自动生成的缩略图；也可以填远程图片 URL，或相对输出目录的本地路径（如 <code>./Background/cover.jpg</code>）。</p>
+                    <div id="covers-list" class="covers-list"></div>
+
+                    <div class="actions">
+                        <button type="submit" id="save-settings-btn" class="btn btn-primary">保存设置并发布</button>
+                        <span id="settings-progress" class="muted" aria-live="polite"></span>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card">
+                <div class="section-head">
+                    <div>
+                        <h2>相册与媒体管理</h2>
+                        <p class="muted">勾选后可以删除已有媒体并立即发布；删除会写入 Git 历史，之后仍可从旧提交恢复，但会从画廊移除。</p>
+                    </div>
+                    <button type="button" id="delete-btn" class="btn btn-danger" disabled>删除所选媒体</button>
+                </div>
+                <div id="albums-library" class="library"></div>
+            </section>
+        </div>
+    </main>
+
+    <div id="icon-picker" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="icon-picker-title">
+        <div class="modal-backdrop" data-icon-close></div>
+        <div class="modal-panel">
+            <div class="modal-head">
+                <h3 id="icon-picker-title">选择页脚图标</h3>
+                <button type="button" id="icon-picker-close" class="icon-close" aria-label="关闭图标选择器">✕</button>
+            </div>
+            <input id="icon-picker-search" type="text" placeholder="搜索图标：github / 邮箱 / 音乐 / 天气 / 设置…" autocomplete="off" spellcheck="false">
+            <p id="icon-picker-status" class="muted small" aria-live="polite"></p>
+            <div id="icon-picker-grid" class="icon-grid"></div>
+        </div>
+    </div>
+
+    <footer class="admin-footer">Gallery Admin · 仅站点管理员使用 · <span id="config-state"></span></footer>
+    <script src="./config.js"></script>
+    <script type="module" src="./admin.mjs"></script>
+</body>
+</html>

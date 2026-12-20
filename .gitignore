@@ -62,3 +62,16 @@ typings/
 
 .idea
 build_output/
+
+# Python / 本地环境
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# macOS
+.DS_Store
+
+# Wrangler 本地缓存（含账号信息）
+.wrangler/
