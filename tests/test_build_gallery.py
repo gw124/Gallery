@@ -221,6 +221,8 @@ class AdminBuildTests(GalleryTestBase):
         self.assertNotIn("$('login-btn')", admin_js)
         self.assertIn('function handleRenameSubmit(event)', admin_js)
         self.assertIn('planAlbumRename(target.album, input, state.tree)', admin_js)
+        self.assertIn('reorderAlbumOrder(dragged, name, after)', admin_js)
+        self.assertIn('order-new-badge', admin_js)
         self.assertNotIn('setting-album-sort', admin_js)
         self.assertNotIn('ALBUM_SORT_HINTS', admin_js)
         self.assertRegex(admin_js, r"from '\./lib/github\.mjs\?v=[0-9a-f]{12}'")

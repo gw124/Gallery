@@ -83,6 +83,8 @@ const state = {
   footerDraft: defaultFooterSocial(),
   fontsDraft: defaultSiteFonts(),
   albumOrderDraft: [],
+  albumOrderUnlisted: new Set(),
+  draggingAlbum: null,
   renameTarget: null,
   iconData: null,
   iconTargetIndex: null,
@@ -205,7 +207,7 @@ function logout(message = '') {
   state.token = null; state.refreshToken = null; state.expiresAt = null; state.scope = ''; state.user = null;
   state.tree = []; state.albums = []; state.config = null; state.configText = ''; state.queue = [];
   state.pollSeq += 1;
-  state.footerDraft = defaultFooterSocial(); state.fontsDraft = defaultSiteFonts(); state.albumOrderDraft = []; state.iconTargetIndex = null;
+  state.footerDraft = defaultFooterSocial(); state.fontsDraft = defaultSiteFonts(); state.albumOrderDraft = []; state.albumOrderUnlisted = new Set(); state.draggingAlbum = null; state.iconTargetIndex = null;
   state.renameTarget = null;
   const picker = $('icon-picker'); if (picker) picker.hidden = true;
   const renameModal = $('rename-modal'); if (renameModal) renameModal.hidden = true;
@@ -383,6 +385,9 @@ function fillSettingsForm() {
   const copyrightYear = copyrightSource.match(/^(\d{4})/);
   $('setting-start-date').value = copyrightYear ? copyrightYear[1] : '';
   state.albumOrderDraft = mergeAlbumOrder(form.albumOrder, state.albums);
+  const savedOrder = new Set(Array.isArray(form.albumOrder) ? form.albumOrder : []);
+  // 已经保存过手动顺序时，新出现且尚未排入的相册标记“新增”，它们当前按默认规则排最后
+  state.albumOrderUnlisted = new Set(savedOrder.size ? state.albumOrderDraft.filter((name) => !savedOrder.has(name)) : []);
   renderAlbumOrderEditor();
   state.fontsDraft = cloneSiteFonts(form.fonts || defaultSiteFonts());
   renderFontsEditor();
@@ -428,6 +433,19 @@ function moveAlbumOrder(index, offset) {
   renderAlbumOrderEditor();
 }
 
+function reorderAlbumOrder(draggedName, targetName, placeAfter) {
+  const order = [...(state.albumOrderDraft || [])];
+  if (draggedName === targetName) return;
+  const from = order.indexOf(draggedName);
+  if (from < 0 || order.indexOf(targetName) < 0) return;
+  const [moved] = order.splice(from, 1);
+  const target = order.indexOf(targetName);
+  if (target < 0) return;
+  order.splice(placeAfter ? target + 1 : target, 0, moved);
+  state.albumOrderDraft = order;
+  renderAlbumOrderEditor();
+}
+
 function renderAlbumOrderEditor() {
   const host = $('album-order-list');
   host.textContent = '';
@@ -440,12 +458,19 @@ function renderAlbumOrderEditor() {
   order.forEach((name, index) => {
     const item = el('li', 'album-order-item');
     item.dataset.orderName = name;
+    item.draggable = !state.busy;
+    item.appendChild(el('span', 'order-drag-handle', '⋮⋮'));
     item.appendChild(el('span', 'order-rank', String(index + 1).padStart(2, '0')));
     const info = el('div', 'order-info');
     info.appendChild(el('strong', '', albumDisplayName(name)));
     const folder = name !== albumDisplayName(name) ? `文件夹 ${name} · ` : '';
     info.appendChild(el('small', '', `${folder}${counts.get(name) || 0} 个媒体`));
     item.appendChild(info);
+    if (state.albumOrderUnlisted && state.albumOrderUnlisted.has(name)) {
+      const badge = el('span', 'order-new-badge', '新增');
+      badge.title = '新出现的相册尚未手动排入，保存前按默认规则排在最后';
+      item.appendChild(badge);
+    }
     const controls = el('div', 'order-controls');
     const makeButton = (text, label, locked, handler) => {
       const button = el('button', 'icon-btn order-btn', text);
@@ -458,6 +483,36 @@ function renderAlbumOrderEditor() {
     controls.appendChild(makeButton('↑', `上移 ${name}`, index === 0, () => moveAlbumOrder(index, -1)));
     controls.appendChild(makeButton('↓', `下移 ${name}`, index === order.length - 1, () => moveAlbumOrder(index, 1)));
     item.appendChild(controls);
+
+    item.addEventListener('dragstart', (event) => {
+      if (state.busy) { event.preventDefault(); return; }
+      state.draggingAlbum = name;
+      item.classList.add('is-dragging');
+      if (event.dataTransfer) { event.dataTransfer.effectAllowed = 'move'; try { event.dataTransfer.setData('text/plain', name); } catch { /* ignore */ } }
+    });
+    item.addEventListener('dragend', () => {
+      state.draggingAlbum = null;
+      item.classList.remove('is-dragging', 'drag-over-before', 'drag-over-after');
+    });
+    item.addEventListener('dragover', (event) => {
+      if (state.busy || !state.draggingAlbum || state.draggingAlbum === name) return;
+      event.preventDefault();
+      const rect = item.getBoundingClientRect();
+      const after = event.clientY > rect.top + rect.height / 2;
+      item.classList.toggle('drag-over-before', !after);
+      item.classList.toggle('drag-over-after', after);
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    });
+    item.addEventListener('dragleave', () => item.classList.remove('drag-over-before', 'drag-over-after'));
+    item.addEventListener('drop', (event) => {
+      const dragged = state.draggingAlbum;
+      if (state.busy || !dragged || dragged === name) return;
+      event.preventDefault();
+      const rect = item.getBoundingClientRect();
+      const after = event.clientY > rect.top + rect.height / 2;
+      state.draggingAlbum = null;
+      reorderAlbumOrder(dragged, name, after);
+    });
     host.appendChild(item);
   });
 }
@@ -757,6 +812,7 @@ function updateActionButtons() {
   document.querySelectorAll('#album-order-list .order-btn').forEach((button) => {
     button.disabled = state.busy || button.dataset.locked === '1';
   });
+  document.querySelectorAll('#album-order-list .album-order-item').forEach((item) => { item.draggable = !state.busy; });
   const renameConfirm = $('rename-confirm');
   if (renameConfirm) {
     renameConfirm.disabled = state.busy;
