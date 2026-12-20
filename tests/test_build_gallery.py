@@ -710,5 +710,54 @@ class PaginationMarkupTests(GalleryTestBase):
         self.assertIn('.pagination-ellipsis', css)
 
 
+
+class AlbumSortTests(GalleryTestBase):
+    def setUp(self):
+        super().setUp()
+        # 带序号与不带序号混合，并准备不同的媒体数量用于验证全部排序方案
+        for name in ('a.png', 'b.png', 'c.png'):
+            self.add_image('03-Gamma', name)
+        self.add_image('01-Zeta', 'a.png')
+        for name in ('a.png', 'b.png'):
+            self.add_image('02-Alpha', name)
+        for name in ('a.png', 'b.png', 'c.png'):
+            self.add_image('Delta', name)
+        self.add_image('beta', 'a.png')
+
+    def sorted_names(self, **overrides):
+        builder = GalleryBuilder(self.write_config(**overrides))
+        return [album['name'] for album in builder.scan_gallery()]
+
+    def test_default_and_name_sorts(self):
+        self.assertEqual(self.sorted_names(), ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta'])
+        self.assertEqual(self.sorted_names(**{'album-sort': 'default'}), ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta'])
+        self.assertEqual(self.sorted_names(**{'album-sort': 'name-asc'}), ['02-Alpha', 'beta', 'Delta', '03-Gamma', '01-Zeta'])
+        self.assertEqual(self.sorted_names(**{'album-sort': 'name-desc'}), ['01-Zeta', '03-Gamma', 'Delta', 'beta', '02-Alpha'])
+
+    def test_count_sorts_are_deterministic_with_default_tiebreak(self):
+        self.assertEqual(self.sorted_names(**{'album-sort': 'count-desc'}), ['03-Gamma', 'Delta', '02-Alpha', '01-Zeta', 'beta'])
+        self.assertEqual(self.sorted_names(**{'album-sort': 'count-asc'}), ['01-Zeta', 'beta', '02-Alpha', '03-Gamma', 'Delta'])
+
+    def test_custom_order_places_listed_first_and_unlisted_by_default_rule(self):
+        self.assertEqual(
+            self.sorted_names(**{'album-sort': 'custom', 'album-order': ['beta', '03-Gamma', 'MissingAlbum', 'Delta']}),
+            ['beta', '03-Gamma', 'Delta', '01-Zeta', '02-Alpha'],
+        )
+        self.assertEqual(self.sorted_names(**{'album-sort': 'custom'}), ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta'])
+
+    def test_invalid_sort_and_order_values_fallback_safely(self):
+        self.assertEqual(self.sorted_names(**{'album-sort': 'no-such-mode', 'album-order': ['beta']}), ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta'])
+        self.assertEqual(self.sorted_names(**{'album-sort': 'custom', 'album-order': 'beta-first'}), ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta'])
+        self.assertEqual(
+            self.sorted_names(**{'album-sort': 'custom', 'album-order': ['beta', 123, '../bad', '', 'beta', '03-Gamma']}),
+            ['beta', '03-Gamma', '01-Zeta', '02-Alpha', 'Delta'],
+        )
+
+    def test_built_index_uses_configured_order(self):
+        self.build(**{'album-sort': 'count-desc'})
+        index = (self.root / 'build_output' / 'index.html').read_text(encoding='utf-8')
+        titles = re.findall(r'<h3 class="album-title">([^<]+)</h3>', index)
+        self.assertEqual(titles, ['Gamma', 'Delta', 'Alpha', 'Zeta', 'beta'])
+
 if __name__ == '__main__':
     unittest.main()

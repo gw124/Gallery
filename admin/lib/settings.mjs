@@ -9,6 +9,44 @@ import { siteFontsFromConfig, validateSiteFonts } from './font-settings.mjs';
 
 const CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
+export const ALBUM_SORT_OPTIONS = Object.freeze([
+  Object.freeze({ value: 'default', label: '默认 · 数字序号优先' }),
+  Object.freeze({ value: 'name-asc', label: '名称 A → Z' }),
+  Object.freeze({ value: 'name-desc', label: '名称 Z → A' }),
+  Object.freeze({ value: 'count-desc', label: '媒体数量 多 → 少' }),
+  Object.freeze({ value: 'count-asc', label: '媒体数量 少 → 多' }),
+  Object.freeze({ value: 'custom', label: '自定义顺序（手动调整）' }),
+]);
+const ALBUM_SORT_VALUES = new Set(ALBUM_SORT_OPTIONS.map((item) => item.value));
+export const DEFAULT_ALBUM_SORT = 'default';
+const MAX_ALBUM_ORDER = 500;
+
+/** 相册排序方案：只接受生成器与后台共同支持的固定枚举。 */
+export function validateAlbumSort(value) {
+  const mode = typeof value === 'string' ? value.trim() : '';
+  if (!ALBUM_SORT_VALUES.has(mode)) throw new Error('相册排序方案无效，请从后台列表中选择');
+  return mode;
+}
+
+/** 自定义顺序：使用相册文件夹名（即 config.json 的 galleries 键），去空白、去重并限制数量。 */
+export function validateAlbumOrder(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new Error('自定义相册顺序必须是数组');
+  if (value.length > MAX_ALBUM_ORDER) throw new Error(`自定义相册顺序最多 ${MAX_ALBUM_ORDER} 项`);
+  const order = [];
+  const seen = new Set();
+  value.forEach((raw, index) => {
+    if (typeof raw !== 'string') throw new Error(`自定义相册顺序第 ${index + 1} 项必须是文本`);
+    const name = raw.trim();
+    if (!name) throw new Error(`自定义相册顺序第 ${index + 1} 项不能为空`);
+    if (name.length > 120 || name.includes('/') || name.includes('\\') || name.startsWith('.')) {
+      throw new Error(`自定义相册顺序第 ${index + 1} 项包含无效相册名`);
+    }
+    if (!seen.has(name)) { seen.add(name); order.push(name); }
+  });
+  return order;
+}
+
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -81,12 +119,18 @@ export function validateCover(value) {
 export function formFromConfig(config) {
   if (!isPlainObject(config)) throw new Error('config.json 顶层必须是对象');
   const galleries = isPlainObject(config.galleries) ? config.galleries : {};
+  let albumSort = DEFAULT_ALBUM_SORT;
+  try { albumSort = validateAlbumSort(config['album-sort'] ?? DEFAULT_ALBUM_SORT); } catch { /* 旧/非法配置回退默认 */ }
+  let albumOrder = [];
+  try { albumOrder = validateAlbumOrder(config['album-order'] ?? []); } catch { /* 旧/非法顺序忽略，使用全部相册 */ }
   return {
     title: typeof config.title === 'string' ? config.title : 'Image Gallery',
     footer: typeof config.footer === 'string' ? config.footer : 'Gallery',
     footerLink: typeof config['footer-link'] === 'string' ? config['footer-link'] : '#',
     startDate: config['start-date'] == null ? '' : String(config['start-date']),
     startYear: config['start-year'] == null ? '' : String(config['start-year']),
+    albumSort,
+    albumOrder,
     galleries: JSON.parse(JSON.stringify(galleries)),
     footerSocial: footerSocialFromConfig(config),
     fonts: siteFontsFromConfig(config),
@@ -101,7 +145,7 @@ export function coverForAlbum(config, albumName) {
 
 /**
  * 把后台表单合并回原始配置，保留 input/output 等未编辑字段和未知相册的旧封面。
- * form: { title, footer, footerLink, startDate, startYear, covers: {album: cover}, footerSocial, fonts }
+ * form: { title, footer, footerLink, startDate, startYear, albumSort, albumOrder, covers: {album: cover}, footerSocial, fonts }
  */
 export function applyGallerySettings(original, form) {
   if (!isPlainObject(original)) throw new Error('原始配置无效');
@@ -116,6 +160,13 @@ export function applyGallerySettings(original, form) {
   const startYear = validateStartYear(form.startYear ?? '');
   if (startDate) next['start-date'] = startDate; else delete next['start-date'];
   if (startYear) next['start-year'] = Number(startYear); else delete next['start-year'];
+
+  // 相册排序：方案写入 album-sort；手动顺序写入 album-order（仅 custom 模式使用，但切回方案仍保留草稿）
+  if (form.albumSort !== undefined) next['album-sort'] = validateAlbumSort(form.albumSort);
+  if (form.albumOrder !== undefined) {
+    const albumOrder = validateAlbumOrder(form.albumOrder);
+    if (albumOrder.length) next['album-order'] = albumOrder; else delete next['album-order'];
+  }
 
   // 旧版内置 Brand / 专用字体配置全部废弃；保存设置时顺便从 config.json 中清理。
   delete next['title-font'];

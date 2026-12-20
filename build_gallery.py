@@ -70,6 +70,7 @@ GOOGLE_FONT_URLS = {
     'Montserrat': 'https://fonts.googleapis.com/css2?family=Montserrat:wght@300..800&display=swap',
     'Poppins': 'https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap',
 }
+ALBUM_SORT_MODES = ('default', 'name-asc', 'name-desc', 'count-desc', 'count-asc', 'custom')
 FONT_REGION_KEYS = ('header', 'cards', 'global', 'footer')
 FONT_PRESET_CANONICAL = {name.lower(): name for name in GOOGLE_FONT_URLS}
 FONT_SYSTEM_FALLBACK = [
@@ -277,6 +278,56 @@ class GalleryBuilder:
         # 相对输出目录的路径；兼容旧配置里以 "/" 开头的写法
         return cover_path.lstrip('/')
 
+    def album_sort_mode(self):
+        """读取 config.album-sort；缺失时保持旧的“序号优先”顺序，非法值告警并回退。"""
+        raw = self.config.get('album-sort', 'default')
+        if isinstance(raw, str) and raw.strip() in ALBUM_SORT_MODES:
+            return raw.strip()
+        print(f"⚠️  警告: 无法识别 album-sort '{raw}'，已回退默认排序")
+        return 'default'
+
+    def album_custom_order(self):
+        """读取自定义顺序（相册文件夹名列表）；忽略非字符串、空值、重复和路径式名称。"""
+        raw = self.config.get('album-order', [])
+        if not isinstance(raw, list):
+            print('⚠️  警告: album-order 不是数组，已忽略')
+            return []
+        order = []
+        seen = set()
+        for item in raw:
+            if not isinstance(item, str):
+                continue
+            name = item.strip()
+            if not name or name in seen or '/' in name or '\\' in name or name.startswith('.') or len(name) > 120:
+                continue
+            seen.add(name)
+            order.append(name)
+        return order
+
+    def sort_albums(self, albums):
+        """按后台配置的相册排序方案排序；所有方案都返回新列表，不修改传入顺序。"""
+        mode = self.album_sort_mode()
+
+        def default_key(album):
+            # 有序号的按数值升序排在前面，无序号按显示名排序排在后面（旧默认行为）
+            return (album['order'] is None, album['order'] if album['order'] is not None else 0,
+                    album['display_name'], album['name'])
+
+        if mode == 'name-asc':
+            return sorted(albums, key=lambda a: (a['display_name'].casefold(), a['display_name'], a['name'].casefold(), a['name']))
+        if mode == 'name-desc':
+            return sorted(albums, key=lambda a: (a['display_name'].casefold(), a['display_name'], a['name'].casefold(), a['name']), reverse=True)
+        if mode == 'count-desc':
+            return sorted(albums, key=lambda a: (-a['count'],) + default_key(a))
+        if mode == 'count-asc':
+            return sorted(albums, key=lambda a: (a['count'],) + default_key(a))
+        if mode == 'custom':
+            order = self.album_custom_order()
+            ranks = {name: index for index, name in enumerate(order)}
+            missing = len(ranks)
+            return sorted(albums, key=lambda a: (ranks.get(a['name'], missing),) + default_key(a))
+        return sorted(albums, key=default_key)
+
     def scan_gallery(self):
         """扫描输入目录顶层的相册文件夹。"""
         galleries_config = self.config.get('galleries', {})
@@ -342,8 +393,8 @@ class GalleryBuilder:
             if album['count'] > 0:
                 albums.append(album)
 
-        # 有序号的按序号升序排在前面，无序号按显示名排序排在后面
-        albums.sort(key=lambda x: (x['order'] is None, x['order'] if x['order'] is not None else 0, x['display_name']))
+        # 按 config.album-sort 指定的方案排序；缺失时为原先的序号优先 + 名称升序
+        albums = self.sort_albums(albums)
         self._assign_page_names(albums)
         return albums
 

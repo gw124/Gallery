@@ -5,6 +5,7 @@
   "footer": "IMAGE.GW124.COM",
   "footer-link": "https://image.gw124.com",
   "start-date": "2025-10-01",
+  "album-sort": "default",
   "fonts": {
     "header": {
       "fontA": "Noto Sans SC",

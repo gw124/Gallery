@@ -17,6 +17,7 @@
 
 - **相册自动发现**：输入目录下的顶层文件夹就是一个相册，图片与视频可混合展示。
 - **相册序号排序**：`01-精选`、`02-最新` 可按序号置顶，页面只显示 `精选`、`最新`。
+- **相册排序方案（后台可选）**：默认「数字序号优先」；也可按相册名称 A→Z / Z→A、媒体数量多→少 / 少→多；或选择「自定义顺序」在后台用 ↑ / ↓ 手动调整全部相册。方案保存到 `config.json` 的 `album-sort`，手动顺序保存到 `album-order`，构建时统一决定首页、相册导航与后台下拉列表顺序。
 - **一屏一页 · 每页固定 6 个相册（全视口 App Shell）**：`html/body` 固定为一个视口（`100dvh`，`overflow:hidden`），页眉、内容区、分页与两行 Footer 始终同时可见，不再整页上下滚动。列表每页固定 **6 项**：桌面宽度 ≥1000px 为 **3 列 × 2 行**，平板/手机为 **2 列 × 3 行**，内容区最大宽度 1320px、卡片更大，缩略图和文字随卡片等比缩放；不足 6 项时保持同样的卡片尺寸，不拉伸。窗口缩放或旋转时自动重算列数并保留当前首个可见项；页码很多时显示首尾 + 当前页附近窗口和省略号。相册详情/媒体详情的图片视频也按剩余视口等比缩放，复制按钮、详情与 Footer 同一屏可见。**没有 JS 时**自动降级为原来的普通纵向滚动、完整列表，不会裁切内容；分页信息由 JS 按真实数据生成，无硬编码假数据。
 - **缩略图**：构建时用 Pillow 为栅格图片生成最长边 800px 的 WebP 预览，列表页不再直接加载 8K 原图；详情页仍展示原图。
 - **自定义封面**：每个相册可配置远程 URL 或相对输出目录的本地封面。
@@ -134,6 +135,8 @@ Gallery/
 | `footer-link` | string | 页脚链接；仅允许 `http(s)`、`mailto` 或无协议相对地址，其余回退 `#` | `#` |
 | `start-date` | string / 数字 | 版权起始日期，支持 `YYYY-MM-DD`、`YYYY/MM/DD`、`YYYY.MM.DD`、`YYYY` | 空（仅当前年份） |
 | `start-year` | 数字 / 数字字符串 | 版权起始年份；`start-date` 有效时优先使用它 | 空 |
+| `album-sort` | string | 相册排序方案：`default` 数字序号优先、`name-asc` 名称升序、`name-desc` 名称降序、`count-desc` 媒体多优先、`count-asc` 媒体少优先、`custom` 使用下方自定义顺序；非法值告警并回退 `default` | `default` |
+| `album-order` | string[] | `custom` 模式下的相册文件夹名顺序（如 `["Video","Animation","01-精选"]`）；列出的按顺序排前，未列出的新相册按默认规则排最后；忽略非法/重复项 | `[]` |
 | `fonts` | object | 新版在线字体四区域设置：`header` / `cards` / `global` / `footer`，每项 `{fontA, fontB}`；始终使用 `fontB` 英文/数字优先 + `fontA` 中文/主字体 + 系统中文字体回退。旧 `useDedicated` 与 `title-font/footer-font/global-font` 已废弃并被忽略 | 四区域均为 Noto Sans SC + Orbitron |
 | `galleries` | object | 相册封面配置，键为完整文件夹名 | `{}` |
 | `footer-social` | object | HomePage 风格页脚第二行：`{"secondLineEnabled": true, "links": [{"name","url","icon","enabled"}]}`，最多 50 条；未设置时使用内置默认社交链接，`links: []` 则不显示公开链接 | 默认启用 + HomePage 四个社交链接 |
@@ -224,7 +227,7 @@ python build_gallery.py
 - **GitHub 管理员登录**：从 Footer 第二行 `Login` 进入（或直接打开 `/admin/` 点登录）→ GitHub OAuth App → Cloudflare Worker `/callback` 用服务端 Client Secret 换 token → Worker 校验 `ADMIN_USERS` 白名单 → 回到 `/admin/` 后台。支持 refresh token 续期、退出清除本地登录；前端还会核对管理员用户名。已登录时前台 Footer 第二行显示 `Settings` 与 `Exit`，退出后恢复 `Login`；跨标签页通过 storage 事件同步。
 - **上传图片 / 视频**：选已有相册或新建相册，点击或拖拽多个文件，点击「上传并发布」。后台把原文件通过 Git Data API 创建 blob → tree → commit → 更新内容分支引用，一次提交多个文件；同名自动追加 `-2`、`-3`，不会覆盖已有文件。视频/大图同样走 blob API（普通 Contents API 单文件限制更小）。
 - **发布状态**：提交后页面轮询该提交触发的 Actions run，显示排队、构建部署中、已上线或失败；push 后自动触发 `main` 的发布流，通常 1–2 分钟。
-- **画廊自定义设置**：编辑内容分支根目录 `config.json` 的网站标题、页脚名称/链接、版权起始年份、四个区域的在线字体、每个相册的封面 URL / 相对路径，保存为一次提交并自动发布；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期；旧字体字段保存时自动清理。
+- **画廊自定义设置**：编辑内容分支根目录 `config.json` 的网站标题、页脚名称/链接、版权起始年份、相册排序方案（支持六种方案与自定义上下移动）、四个区域的在线字体、每个相册的封面 URL / 相对路径，保存为一次提交并自动发布；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期；旧字体字段保存时自动清理。
 - **Footer 第二行设置（参考 HomePage）**：后台可开关第二行公开链接；每条可改名称、URL、xicon 图标（224 个图标弹窗，可按 `github`、`邮箱`、`音乐`、`rocket` 等中英文搜索），可显示/隐藏、上移/下移、删除、添加（最多 50 条），草稿操作与 HomePage 的 Footer 设置一致。保存后写入 `config.json` 的 `footer-social`，前台所有页面页脚同步更新。
 - **字体设置（参考 HomePage）**：后台四个字体区域卡片（网站主标题 / 相册卡片 / 全局正文 / 页脚）全部使用新版在线/自定义字体，每区有中文预设下拉、英文数字预设下拉、两个自定义输入框和即时预览；没有旧式专用字体开关或后备字段。默认 Noto Sans SC + Orbitron，可选预设或输入字体名/Google CSS/字体文件直链；后台会即时加载预设/直链到当前浏览器预览。保存写入 `config.json` 的 `fonts`（仅 `fontA`、`fontB`），构建时输出静态字体栈和所需资源。
 - **媒体管理**：按相册展开已有文件，勾选后删除并发布；只允许删除相册目录下的受支持媒体。

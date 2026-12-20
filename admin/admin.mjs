@@ -79,6 +79,7 @@ const state = {
   pollSeq: 0,
   footerDraft: defaultFooterSocial(),
   fontsDraft: defaultSiteFonts(),
+  albumOrderDraft: [],
   iconData: null,
   iconTargetIndex: null,
   activeTab: 'upload',
@@ -200,7 +201,7 @@ function logout(message = '') {
   state.token = null; state.refreshToken = null; state.expiresAt = null; state.scope = ''; state.user = null;
   state.tree = []; state.albums = []; state.config = null; state.configText = ''; state.queue = [];
   state.pollSeq += 1;
-  state.footerDraft = defaultFooterSocial(); state.fontsDraft = defaultSiteFonts(); state.iconTargetIndex = null;
+  state.footerDraft = defaultFooterSocial(); state.fontsDraft = defaultSiteFonts(); state.albumOrderDraft = []; state.iconTargetIndex = null;
   const picker = $('icon-picker'); if (picker) picker.hidden = true;
   clearStoredAuth();
   $('dashboard').hidden = true;
@@ -379,12 +380,101 @@ function fillSettingsForm() {
   const copyrightSource = String(form.startDate || form.startYear || '').trim();
   const copyrightYear = copyrightSource.match(/^(\d{4})/);
   $('setting-start-date').value = copyrightYear ? copyrightYear[1] : '';
+  $('setting-album-sort').value = form.albumSort;
+  state.albumOrderDraft = mergeAlbumOrder(form.albumOrder, state.albums);
+  syncAlbumSortUI();
+  renderAlbumOrderEditor();
   state.fontsDraft = cloneSiteFonts(form.fonts || defaultSiteFonts());
   renderFontsEditor();
   const social = form.footerSocial || defaultFooterSocial();
   state.footerDraft = { secondLineEnabled: Boolean(social.secondLineEnabled), links: cloneFooterLinks(social.links) };
   $('footer-second-line-enabled').checked = state.footerDraft.secondLineEnabled;
   renderFooterEditor();
+}
+
+/* ------------------------------ 相册排序方案与自定义顺序 ------------------------------ */
+
+const ALBUM_SORT_HINTS = Object.freeze({
+  default: '识别文件夹开头的「数字 + 分隔符」序号并从小到大排列；没有序号的相册按名称升序排在最后。',
+  'name-asc': '按画廊里显示的相册名称从 A 到 Z 排列，忽略文件夹开头的数字序号。',
+  'name-desc': '按画廊里显示的相册名称从 Z 到 A 排列，忽略文件夹开头的数字序号。',
+  'count-desc': '媒体数量最多的相册排在最前；数量相同时按默认规则排序。',
+  'count-asc': '媒体数量最少的相册排在最前；数量相同时按默认规则排序。',
+  custom: '按下方自定义列表从上到下展示；不在列表里的新相册按默认规则排在最后。',
+});
+
+function albumDisplayName(name) {
+  const match = String(name || '').match(/^\d+[-_.\s]+(.+)$/);
+  return match ? match[1] : String(name || '');
+}
+
+function defaultAlbumOrder() {
+  return state.albums.map((album) => album.name)
+    .sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true, sensitivity: 'base' }));
+}
+
+/** 将配置里保存的顺序与当前实际相册合并：已存在但未列出的新相册追加到末尾。 */
+function mergeAlbumOrder(savedOrder, albums) {
+  const available = new Set((albums || []).map((album) => album.name));
+  const merged = [];
+  const seen = new Set();
+  for (const raw of Array.isArray(savedOrder) ? savedOrder : []) {
+    const name = String(raw || '').trim();
+    if (available.has(name) && !seen.has(name)) { seen.add(name); merged.push(name); }
+  }
+  for (const album of albums || []) {
+    if (!seen.has(album.name)) { seen.add(album.name); merged.push(album.name); }
+  }
+  return merged;
+}
+
+function syncAlbumSortUI() {
+  const mode = $('setting-album-sort').value;
+  $('album-sort-hint').textContent = ALBUM_SORT_HINTS[mode] || ALBUM_SORT_HINTS.default;
+  $('album-order-editor').hidden = mode !== 'custom';
+}
+
+function moveAlbumOrder(index, offset) {
+  if (state.busy) return;
+  const target = index + offset;
+  const order = state.albumOrderDraft || [];
+  if (index < 0 || target < 0 || index >= order.length || target >= order.length) return;
+  [order[index], order[target]] = [order[target], order[index]];
+  renderAlbumOrderEditor();
+}
+
+function renderAlbumOrderEditor() {
+  const host = $('album-order-list');
+  host.textContent = '';
+  const order = Array.isArray(state.albumOrderDraft) ? state.albumOrderDraft : [];
+  if (!order.length) {
+    host.appendChild(el('li', 'album-order-empty', '当前没有可排序的相册。上传第一张媒体后再来调整顺序。'));
+    return;
+  }
+  const counts = new Map((state.albums || []).map((album) => [album.name, album.count || 0]));
+  order.forEach((name, index) => {
+    const item = el('li', 'album-order-item');
+    item.dataset.orderName = name;
+    item.appendChild(el('span', 'order-rank', String(index + 1).padStart(2, '0')));
+    const info = el('div', 'order-info');
+    info.appendChild(el('strong', '', albumDisplayName(name)));
+    const folder = name !== albumDisplayName(name) ? `文件夹 ${name} · ` : '';
+    info.appendChild(el('small', '', `${folder}${counts.get(name) || 0} 个媒体`));
+    item.appendChild(info);
+    const controls = el('div', 'order-controls');
+    const makeButton = (text, label, locked, handler) => {
+      const button = el('button', 'icon-btn order-btn', text);
+      button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
+      button.dataset.locked = locked ? '1' : '0';
+      button.disabled = locked || state.busy;
+      button.addEventListener('click', handler);
+      return button;
+    };
+    controls.appendChild(makeButton('↑', `上移 ${name}`, index === 0, () => moveAlbumOrder(index, -1)));
+    controls.appendChild(makeButton('↓', `下移 ${name}`, index === order.length - 1, () => moveAlbumOrder(index, 1)));
+    item.appendChild(controls);
+    host.appendChild(item);
+  });
 }
 
 /* ------------------------------ 在线字体编辑器（参考 HomePage FontRegionEditor） ------------------------------ */
@@ -677,6 +767,13 @@ function updateActionButtons() {
     control.disabled = state.busy || control.dataset.locked === '1';
   });
   document.querySelectorAll('#fonts-editor .font-control').forEach((control) => { control.disabled = state.busy; });
+  const sortSelect = $('setting-album-sort');
+  if (sortSelect) sortSelect.disabled = state.busy;
+  const resetOrder = $('reset-album-order');
+  if (resetOrder) resetOrder.disabled = state.busy;
+  document.querySelectorAll('#album-order-list .order-btn').forEach((button) => {
+    button.disabled = state.busy || button.dataset.locked === '1';
+  });
 }
 
 function setBusy(busy) {
@@ -842,6 +939,8 @@ function collectSettingsForm() {
     footerLink: $('setting-footer-link').value,
     startDate: $('setting-start-date').value.trim(),
     startYear: '',
+    albumSort: $('setting-album-sort').value,
+    albumOrder: [...(state.albumOrderDraft || [])],
     covers,
     footerSocial: {
       secondLineEnabled: $('footer-second-line-enabled').checked,
@@ -933,6 +1032,12 @@ function bindEvents() {
   });
   $('footer-second-line-enabled').addEventListener('change', (event) => {
     state.footerDraft.secondLineEnabled = event.target.checked;
+  });
+  $('setting-album-sort').addEventListener('change', syncAlbumSortUI);
+  $('reset-album-order').addEventListener('click', () => {
+    if (state.busy) return;
+    state.albumOrderDraft = defaultAlbumOrder();
+    renderAlbumOrderEditor();
   });
   $('add-footer-link').addEventListener('click', () => {
     if (state.busy || !state.footerDraft) return;

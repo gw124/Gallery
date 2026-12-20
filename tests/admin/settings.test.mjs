@@ -8,6 +8,9 @@ import {
   validateStartDate,
   validateStartYear,
   validateCover,
+  ALBUM_SORT_OPTIONS,
+  validateAlbumSort,
+  validateAlbumOrder,
 } from '../../admin/lib/settings.mjs';
 
 function sampleConfig() {
@@ -35,6 +38,8 @@ test('读取现有配置为表单并保留带空格的合法远程封面', () =>
   assert.equal(form.title, 'Image Gallery');
   assert.equal(form.startDate, '2025-10-01');
   assert.equal(form.startYear, '');
+  assert.equal(form.albumSort, 'default');
+  assert.deepEqual(form.albumOrder, []);
   assert.equal('titleFont' in form, false);
   assert.deepEqual(form.fonts.header, { fontA: 'Noto Sans SC', fontB: 'Orbitron' });
   assert.equal(coverForAlbum(sampleConfig(), 'Animation'), 'https://image.gw124.com/Vertical Background/fd785455.jpeg');
@@ -117,4 +122,30 @@ test('序列化输出为可重新读取的格式化 JSON 并以换行结尾', ()
   assert.deepEqual(JSON.parse(text), next);
   assert.match(text, /\n  "title": "Wen Gallery"/);
   assert.deepEqual(formFromConfig(JSON.parse(text)).title, 'Wen Gallery');
+});
+
+test('相册排序方案：六种模式可选、默认回退、自定义顺序规范化与非法值拒绝', () => {
+  assert.deepEqual(ALBUM_SORT_OPTIONS.map((item) => item.value), ['default', 'name-asc', 'name-desc', 'count-desc', 'count-asc', 'custom']);
+  assert.equal(validateAlbumSort(' name-desc '), 'name-desc');
+  for (const bad of ['', 'random', null, 123]) assert.throws(() => validateAlbumSort(bad), /相册排序方案无效/);
+  assert.deepEqual(validateAlbumOrder(['  Video  ', 'Animation', 'Video', '03-精选']), ['Video', 'Animation', '03-精选']);
+  assert.deepEqual(validateAlbumOrder(undefined), []);
+  for (const bad of ['Video', ['../secret'], ['a/b'], ['.hidden'], [123], [''], Array.from({ length: 501 }, (_, i) => `A${i}`)]) {
+    assert.throws(() => validateAlbumOrder(bad), Error, String(bad).slice(0, 30));
+  }
+  // 配置里的非法排序值 / 非法顺序读取时安全回退，不让旧配置阻断后台
+  const old = formFromConfig({ title: 'T', 'album-sort': 'made-up', 'album-order': ['../bad'] });
+  assert.equal(old.albumSort, 'default');
+  assert.deepEqual(old.albumOrder, []);
+  const custom = applyGallerySettings(sampleConfig(), validForm({ albumSort: 'custom', albumOrder: [' Video ', 'Animation', 'Video'] }));
+  assert.equal(custom['album-sort'], 'custom');
+  assert.deepEqual(custom['album-order'], ['Video', 'Animation']);
+  assert.equal(applyGallerySettings(sampleConfig(), validForm({ albumSort: 'count-desc', albumOrder: [] }))['album-order'], undefined);
+  assert.throws(() => applyGallerySettings(sampleConfig(), validForm({ albumSort: 'bad' })), /相册排序方案无效/);
+  assert.throws(() => applyGallerySettings(sampleConfig(), validForm({ albumSort: 'custom', albumOrder: ['bad/name'] })), /无效相册名/);
+  // 纯读取/保存旧表单（不提交排序字段）保持原配置不动
+  const original = { ...sampleConfig(), 'album-sort': 'name-asc', 'album-order': ['B', 'A'] };
+  const untouched = applyGallerySettings(original, validForm());
+  assert.equal(untouched['album-sort'], 'name-asc');
+  assert.deepEqual(untouched['album-order'], ['B', 'A']);
 });

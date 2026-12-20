@@ -528,3 +528,32 @@ select.font-control { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
+
+/* ------------------------------------------------------------------ 相册排序方案 */
+.sort-layout { display: grid; grid-template-columns: minmax(220px, 310px) minmax(0, 1fr); gap: 0.9rem 1.1rem; align-items: stretch; }
+.sort-layout .form-row { margin-bottom: 0; }
+.sort-layout select { background: #fff; font-weight: 600; }
+.sort-hint { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.68rem 0.82rem; border-radius: 11px; background: #f1f7ff; border: 1px solid #d6e6fa; color: #365a81; font-size: 0.83rem; line-height: 1.65; }
+.sort-hint p { margin: 0; }
+.sort-hint-icon { flex: none; width: 20px; height: 20px; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #dbeafe; color: #1d5bb0; font-size: 0.72rem; font-weight: 800; font-style: italic; font-family: Georgia, serif; }
+.album-order-editor { margin-top: 1.05rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.album-order-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.78rem; }
+.album-order-head > div { display: flex; flex-direction: column; gap: 0.14rem; }
+.album-order-head strong { color: #1d334a; font-size: 0.92rem; }
+.album-order-head small { color: var(--muted); font-size: 0.79rem; line-height: 1.55; }
+.btn-small { padding: 0.4rem 0.72rem; font-size: 0.79rem; border-radius: 8px; }
+.album-order-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; }
+.album-order-item { display: flex; align-items: center; gap: 0.65rem; min-width: 0; padding: 0.52rem 0.6rem; border: 1px solid #e1eaf3; border-radius: 11px; background: linear-gradient(180deg, #fbfdff, #f6faff); transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease; }
+.album-order-item:hover { border-color: #bcd4ef; box-shadow: 0 3px 10px rgba(32, 72, 120, 0.06); }
+.order-rank { flex: none; width: 29px; height: 29px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; background: #e6f0fd; color: #235fa9; font-size: 0.72rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.order-info { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.order-info strong { color: #1d334a; font-size: 0.87rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-info small { color: var(--muted); font-size: 0.73rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-controls { flex: none; display: flex; align-items: center; gap: 0.28rem; }
+.order-controls .icon-btn { width: 29px; height: 29px; font-size: 0.82rem; }
+.album-order-empty { grid-column: 1 / -1; padding: 1rem; text-align: center; color: var(--muted); font-size: 0.84rem; border: 1px dashed #cbd9e8; border-radius: 11px; background: #f9fbfe; }
+@media (max-width: 840px) {
+  .sort-layout { grid-template-columns: 1fr; }
+  .album-order-list { grid-template-columns: 1fr; }
+  .album-order-head { flex-direction: column; }
+}

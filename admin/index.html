@@ -124,7 +124,7 @@
                 <section id="view-site" class="admin-view" data-view="site" role="tabpanel" aria-labelledby="tab-site" hidden>
                     <div class="section-intro">
                         <span class="section-icon blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.57-1.03H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.57V3h4v.08A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.57 1.03H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z"/></svg></span>
-                        <div><h2>站点设置</h2><p>修改网站标题、页脚名称、版权起始年份和各相册封面。</p></div>
+                        <div><h2>站点设置</h2><p>修改网站标题、页脚信息、版权起始年份、相册排序方案和各相册封面。</p></div>
                     </div>
                     <div class="settings-layout">
                         <section class="card form-card">
@@ -147,6 +147,30 @@
                                     <input id="setting-start-date" type="text" maxlength="4" inputmode="numeric" placeholder="例如 2025">
                                     <small class="muted">只显示年份范围，例如 2025 会显示为 2025-2026；留空则从今年开始。</small>
                                 </div>
+                            </div>
+                        </section>
+                        <section class="card form-card sort-card">
+                            <div class="card-heading"><h3>相册排序方案</h3><p>决定首页、相册导航及上传下拉列表中相册的展示顺序。选择一个方案后点击底部保存并发布即可生效。</p></div>
+                            <div class="sort-layout">
+                                <div class="form-row">
+                                    <label for="setting-album-sort">排序方案</label>
+                                    <select id="setting-album-sort">
+                                        <option value="default">默认 · 数字序号优先</option>
+                                        <option value="name-asc">名称 A → Z</option>
+                                        <option value="name-desc">名称 Z → A</option>
+                                        <option value="count-desc">媒体数量 多 → 少</option>
+                                        <option value="count-asc">媒体数量 少 → 多</option>
+                                        <option value="custom">自定义顺序（手动调整）</option>
+                                    </select>
+                                </div>
+                                <div class="sort-hint" aria-live="polite"><span class="sort-hint-icon" aria-hidden="true">i</span><p id="album-sort-hint"></p></div>
+                            </div>
+                            <div id="album-order-editor" class="album-order-editor" hidden>
+                                <div class="album-order-head">
+                                    <div><strong>自定义相册顺序</strong><small>从上到下就是前台展示顺序；用 ↑ / ↓ 调整，未出现在列表中的新相册按默认规则排在最后。</small></div>
+                                    <button type="button" id="reset-album-order" class="btn btn-secondary btn-small">恢复默认顺序</button>
+                                </div>
+                                <ol id="album-order-list" class="album-order-list"></ol>
                             </div>
                         </section>
                         <section class="card form-card">
