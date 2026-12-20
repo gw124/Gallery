@@ -1082,11 +1082,13 @@ html.gallery-viewport-ready .pagination-number:hover {
   color: #1d5b9d;
 }
 
-html.gallery-viewport-ready .pagination-number.active {
-  background: linear-gradient(145deg, #3b82f6 0%, #1d4ed8 100%);
-  border-color: #2563eb;
-  color: #fff;
-  box-shadow: 0 5px 12px rgba(37, 99, 235, 0.28);
+html.gallery-viewport-ready .pagination-number.active,
+html.gallery-viewport-ready .pagination-number.active:hover {
+  background: transparent;
+  border-color: transparent;
+  color: #1d4ed8;
+  box-shadow: none;
+  font-weight: 800;
 }
 
 /* 空画廊提示占满内容区居中 */
