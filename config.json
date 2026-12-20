@@ -4,7 +4,7 @@
   "title": "Image Gallery",
   "footer": "IMAGE.GW124.COM",
   "footer-link": "https://image.gw124.com",
-  "favicon": "./assets/favicon.svg",
+  "favicon": "https://cdn.jsdelivr.net/gh/gw124/IconsHub@Web/icon/Uncategorized/Myicon.png",
   "start-date": "2025",
   "album-order": [
     "Animation",
@@ -15,7 +15,8 @@
     "Other",
     "Temp",
     "Vertical Background",
-    "Video"
+    "Video",
+    "assets"
   ],
   "fonts": {
     "header": {
