@@ -86,10 +86,10 @@ const state = {
 
 // Gallery 实际存在的四个字体区域；参考 HomePage 的五个区域（品牌栏/副标题在 Gallery 中不存在）。
 const FONT_REGION_META = [
-  { key: 'header', title: '网站主标题字体', note: '顶部大标题 .header h1；专用字体使用旧式「网站标题专用字体」（默认 brand）', legacyInput: 'setting-title-font', preview: 'Image Gallery · Orbitron 0123456789 · 中文标题预览' },
-  { key: 'cards', title: '相册卡片字体', note: '首页/相册页的卡片标题与计数 .album-title / .album-count；专用字体回退全局专用字体', legacyInput: 'setting-global-font', preview: '精选作品 · 110 Photos · 0123456789' },
-  { key: 'global', title: '全局正文字体', note: '页面正文、面包屑、说明等 body；专用字体使用旧式「全局专用字体」', legacyInput: 'setting-global-font', preview: '正文预览 Hello World 0123456789 · 简洁现代的画廊' },
-  { key: 'footer', title: '页脚字体', note: 'Footer 两行全部文字（版权、站点名、Powered by Wen、社交链接）；专用字体使用旧式「页脚专用字体」', legacyInput: 'setting-footer-font', preview: 'Copyright © 2025-2026 · Github Blog Email 0123456789' },
+  { key: 'header', title: '网站主标题字体', note: '顶部大标题。内置专用字体默认使用 Brand；关闭开关后可自定义中英文在线字体', legacyInput: 'setting-title-font', preview: 'Image Gallery · Orbitron 0123456789 · 中文标题预览' },
+  { key: 'cards', title: '相册卡片字体', note: '首页 / 相册页的相册名称与媒体计数；开启专用时沿用「全局正文与相册卡片」的后备字体', legacyInput: 'setting-global-font', preview: '精选作品 · 110 Photos · 0123456789' },
+  { key: 'global', title: '全局正文字体', note: '页面正文、面包屑、日期与说明文字；专用后备值位于上方高级兼容设置', legacyInput: 'setting-global-font', preview: '正文预览 Hello World 0123456789 · 简洁现代的画廊' },
+  { key: 'footer', title: '页脚字体', note: '两行页脚的全部文字，包括版权、Powered by 与社交链接；可单独使用专用后备字体', legacyInput: 'setting-footer-font', preview: 'Copyright © 2025-2026 · Github Blog Email 0123456789' },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -336,8 +336,10 @@ function fillSettingsForm() {
   $('setting-title').value = form.title;
   $('setting-footer').value = form.footer;
   $('setting-footer-link').value = form.footerLink;
-  $('setting-start-date').value = form.startDate;
-  $('setting-start-year').value = form.startYear;
+  // 界面只填写起始年份；兼容读取旧配置的 start-date（可带月日）或 start-year
+  const copyrightSource = String(form.startDate || form.startYear || '').trim();
+  const copyrightYear = copyrightSource.match(/^(\d{4})/);
+  $('setting-start-date').value = copyrightYear ? copyrightYear[1] : '';
   $('setting-title-font').value = form.titleFont;
   $('setting-footer-font').value = form.footerFont;
   $('setting-global-font').value = form.globalFont;
@@ -395,7 +397,7 @@ function renderFontsEditor() {
     toggleLabel.appendChild(dedicated);
     const track = el('span', 'dedicated-track'); track.appendChild(el('span', 'dedicated-thumb'));
     toggleLabel.appendChild(track);
-    toggleLabel.appendChild(el('span', 'dedicated-text', '使用专用字体（不采用自定义在线字体）'));
+    toggleLabel.appendChild(el('span', 'dedicated-text', '使用专用字体（默认 Brand）'));
     head.appendChild(toggleLabel);
     row.appendChild(head);
 
@@ -837,8 +839,8 @@ function collectSettingsForm() {
     title: $('setting-title').value,
     footer: $('setting-footer').value,
     footerLink: $('setting-footer-link').value,
-    startDate: $('setting-start-date').value,
-    startYear: $('setting-start-year').value,
+    startDate: $('setting-start-date').value.trim(),
+    startYear: '',
     titleFont: $('setting-title-font').value,
     footerFont: $('setting-footer-font').value,
     globalFont: $('setting-global-font').value,

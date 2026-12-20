@@ -215,3 +215,70 @@ select.font-control { cursor: pointer; }
 @media (max-width: 720px) {
   .font-pair-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------------- 设置分组与高级兼容折叠区 ---------------- */
+.settings-grid-basic { margin-bottom: 1rem; }
+.settings-grid-basic input::placeholder { color: #8b98a5; }
+.advanced-settings {
+  margin: 0.25rem 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fafc;
+  overflow: hidden;
+}
+.advanced-settings > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.72rem 0.9rem;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background 0.15s ease;
+}
+.advanced-settings > summary::-webkit-details-marker { display: none; }
+.advanced-settings > summary:hover { background: #f1f5f9; }
+.advanced-settings[open] > summary { background: #f1f5f9; border-bottom: 1px solid var(--border); }
+.advanced-icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #e7eef7;
+  color: #355d8a;
+  font-size: 0.95rem;
+}
+.advanced-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.05rem; }
+.advanced-copy strong { font-size: 0.91rem; color: var(--text); }
+.advanced-copy small { font-size: 0.79rem; color: var(--muted); }
+.advanced-chevron {
+  flex: none;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1;
+  transition: transform 0.18s ease;
+}
+.advanced-settings[open] .advanced-chevron { transform: rotate(180deg); }
+.advanced-body { padding: 0.9rem 1rem 0.2rem; }
+.advanced-intro {
+  margin-bottom: 0.9rem;
+  padding: 0.68rem 0.8rem;
+  border: 1px solid #cfe0f5;
+  border-radius: 9px;
+  background: #eef5ff;
+  color: #234a77;
+  font-size: 0.84rem;
+  line-height: 1.65;
+}
+.advanced-intro strong { display: block; margin-bottom: 0.1rem; color: #173b63; }
+.advanced-intro p { margin: 0; }
+.advanced-intro code { background: rgba(31, 111, 235, 0.1); color: #174b8f; }
+.legacy-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 0.9rem; }
+.legacy-grid .form-row { margin-bottom: 0.7rem; }
+.legacy-grid label { font-size: 0.84rem; }
+@media (max-width: 960px) {
+  .legacy-grid { grid-template-columns: 1fr; }
+}
