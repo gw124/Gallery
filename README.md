@@ -227,6 +227,7 @@ python build_gallery.py
 ### 功能
 
 - **GitHub 管理员登录**：从 Footer 第二行 `Login` 进入（直接打开 `/admin/` 也会自动开始授权，没有独立登录页）→ GitHub OAuth App → Cloudflare Worker `/callback` 用服务端 Client Secret 换 token → Worker 校验 `ADMIN_USERS` 白名单 → 回到 `/admin/` 后台。支持 refresh token 续期、退出清除本地登录；前端还会核对管理员用户名。已登录时前台 Footer 第二行显示 `Settings` 与 `Exit`，退出后恢复 `Login`；跨标签页通过 storage 事件同步。
+- **顶栏返回首页**：后台顶栏右侧始终有带左箭头的「返回首页」按钮（未登录的配置提示页也可用），点击直接回到画廊首页；已登录时与管理员信息、退出登录并排，移动端自动换行。
 - **上传图片 / 视频**：选已有相册或新建相册，点击或拖拽多个文件，点击「上传并发布」。后台把原文件通过 Git Data API 创建 blob → tree → commit → 更新内容分支引用，一次提交多个文件；同名自动追加 `-2`、`-3`，不会覆盖已有文件。视频/大图同样走 blob API（普通 Contents API 单文件限制更小）。
 - **发布状态**：提交后页面轮询该提交触发的 Actions run，显示排队、构建部署中、已上线或失败；push 后自动触发 `main` 的发布流，通常 1–2 分钟。
 - **画廊自定义设置**：编辑内容分支根目录 `config.json` 的网站标题、页脚名称/链接、网页标签图标（Favicon，带即时预览）、版权起始年份、相册手动顺序（拖拽或 ↑ / ↓ 调整）、四个区域的在线字体、每个相册的封面 URL / 相对路径，保存为一次提交并自动发布；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期；旧字体字段保存时自动清理。

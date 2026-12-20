@@ -61,7 +61,7 @@ test('相册名清理：只允许安全顶层目录', () => {
   assert.equal(sanitizeAlbumName('A#B'), 'A#B');
   assert.equal(sanitizeAlbumName('a/b\\c'), 'a_b_c');
   assert.equal(sanitizeAlbumName('bad:name?*"<>|'), 'bad_name______');
-  for (const bad of ['', '   ', '.', '..', '.git', '../escape', 'config.json', '_thumbs', '.github/', 'x'.repeat(81)]) {
+  for (const bad of ['', '   ', '.', '..', '.git', '../escape', 'config.json', '_thumbs', '.github/', 'x'.repeat(81), 'assets', 'Assets', 'themes', 'admin', 'tests', 'docs', 'cloudflare-worker']) {
     assert.throws(() => sanitizeAlbumName(bad), Error, JSON.stringify(bad));
   }
 });
@@ -94,6 +94,10 @@ test('从 Git 文件树解析相册：只取顶层相册的直接媒体文件', 
     { path: 'Animation/notes.txt', type: 'blob', sha: 'f', size: 1 },
     { path: 'Animation', type: 'tree', sha: 'g' },
     { path: 'Vertical Background/pic one.webp', type: 'blob', sha: 'h', size: 400 },
+    { path: 'assets/favicon.svg', type: 'blob', sha: 'i', size: 729 },
+    { path: 'themes/simple/demo.png', type: 'blob', sha: 'j', size: 10 },
+    { path: 'admin/illustration.png', type: 'blob', sha: 'k', size: 10 },
+    { path: 'docs/screenshot.jpg', type: 'blob', sha: 'l', size: 10 },
   ];
   const albums = listAlbumsFromTree(entries);
   assert.deepEqual(albums.map((a) => [a.name, a.count]), [['Animation', 3], ['Vertical Background', 1]]);
@@ -250,7 +254,7 @@ test('planAlbumRename：复用全部 blob SHA 移动目录，拒绝保留名/已
   ]);
   assert.throws(() => planAlbumRename('Animation', 'Animation', entries), /相同/);
   assert.throws(() => planAlbumRename('Animation', 'Avatar', entries), /已存在或被保留/);
-  assert.throws(() => planAlbumRename('Animation', 'assets', entries), /已存在或被保留/);
+  assert.throws(() => planAlbumRename('Animation', 'assets', entries), /已存在或被保留|保留名称/);
   assert.throws(() => planAlbumRename('Animation', 'config.json', entries), Error);
   assert.throws(() => planAlbumRename('Animation', '../bad', entries), /路径分隔符/);
   assert.throws(() => planAlbumRename('Empty', 'NewName', entries), /没有可重命名/);

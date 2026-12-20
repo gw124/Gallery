@@ -18,6 +18,9 @@ export const MAX_BATCH_FILES = 20;
 export const MAX_BATCH_BYTES = 200 * 1024 * 1024;
 export const MAX_PAGE_FILES = 150; // 一次后台操作建议的批量删除上限
 export const MAX_RENAME_FILES = 1000; // 重命名相册时一次最多移动的文件数（只改树引用，不重新上传内容）
+// 仓库顶层保留目录：是程序/主题/资源，不属于相册，也不能作为新相册名或被内容管理误识别。
+export const RESERVED_ALBUM_NAMES = Object.freeze(['assets', 'themes', 'admin', 'tests', 'docs', 'cloudflare-worker']);
+const RESERVED_ALBUM_SET = new Set(RESERVED_ALBUM_NAMES);
 
 export class GitHubApiError extends Error {
   constructor(message, { status = 0, method = '', path = '', details = null } = {}) {
@@ -79,7 +82,7 @@ export function sanitizeAlbumName(input) {
   if (!name || name === '.' || name === '..' || name.startsWith('.')) {
     throw new Error('相册名不能以 . 开头，也不能是 . 或 ..');
   }
-  if (name === 'config.json' || name.startsWith('_')) {
+  if (name === 'config.json' || name.startsWith('_') || RESERVED_ALBUM_SET.has(name.toLowerCase())) {
     throw new Error('相册名不能使用保留名称');
   }
   if (Array.from(name).length > 80) throw new Error('相册名不能超过 80 个字符');
@@ -300,7 +303,7 @@ export function listAlbumsFromTree(entries) {
     const parts = entry.path.split('/');
     if (parts.length !== 2) continue;
     const [album, filename] = parts;
-    if (!album || album.startsWith('.') || album.startsWith('_')) continue;
+    if (!album || album.startsWith('.') || album.startsWith('_') || RESERVED_ALBUM_SET.has(album.toLowerCase())) continue;
     const kind = mediaKind(filename);
     if (!kind) continue;
     if (!albums.has(album)) albums.set(album, []);

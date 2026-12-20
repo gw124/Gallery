@@ -193,6 +193,15 @@ class FaviconTests(GalleryTestBase):
         admin_html = (out / 'admin' / 'index.html').read_text(encoding='utf-8')
         self.assertIn('<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">', admin_html)
 
+    def test_reserved_source_directories_never_appear_as_albums(self):
+        self.add_image('Real Album', 'a.png')
+        for reserved in ('assets', 'themes', 'admin', 'tests', 'docs', 'cloudflare-worker'):
+            folder = self.root / reserved
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / 'source-icon.png').write_bytes(png_bytes())
+        builder = self.build()
+        self.assertEqual([album['name'] for album in builder.scan_gallery()], ['Real Album'])
+
     def test_blank_or_missing_uses_builtin(self):
         for overrides in ({}, {'favicon': ''}, {'favicon': '   '}, {'favicon': None}):
             with self.subTest(overrides=overrides):
@@ -281,6 +290,9 @@ class AdminBuildTests(GalleryTestBase):
         self.assertIn('id="album-order-list"', admin_html)
         self.assertIn('id="setting-favicon"', admin_html)
         self.assertIn('id="favicon-preview"', admin_html)
+        self.assertIn('id="back-home-btn"', admin_html)
+        self.assertIn('href="../" aria-label="返回画廊首页"', admin_html)
+        self.assertIn('<span>返回首页</span>', admin_html)
         self.assertNotIn('setting-album-sort', admin_html)
         admin_js = (out / 'admin.mjs').read_text(encoding='utf-8')
         self.assertIn("const ADMIN_TAB_NAMES = ['upload', 'site', 'fonts', 'footer', 'content'];", admin_js)

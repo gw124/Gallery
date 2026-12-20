@@ -360,13 +360,15 @@ class GalleryBuilder:
             print('⚠️  警告: galleries 配置不是对象，已忽略')
             galleries_config = {}
 
-        reserved_dirs = {(self.project_dir / 'themes').resolve(), (self.project_dir / 'assets').resolve()}
+        reserved_names = {'assets', 'themes', 'admin', 'tests', 'docs', 'cloudflare-worker'}
+        reserved_dirs = {(self.project_dir / name).resolve() for name in reserved_names}
+        reserved_dirs.update((self.input_dir / name).resolve() for name in reserved_names)
         albums = []
 
         for item in sorted(self.input_dir.iterdir(), key=lambda p: p.name):
             if not item.is_dir():
                 continue
-            # 跳过隐藏目录（.git/.github/.venv ...）以及项目自身的主题/资源目录
+            # 跳过隐藏目录（.git/.github/.venv ...）以及项目自身的程序/测试/主题/资源目录
             if item.name.startswith('.'):
                 continue
             if item.resolve() in reserved_dirs:
