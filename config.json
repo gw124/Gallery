@@ -4,7 +4,7 @@
   "title": "Image Gallery",
   "footer": "IMAGE.GW124.COM",
   "footer-link": "https://image.gw124.com",
-  "start-date": "2025-10-01",
+  "start-date": "2025",
   "album-order": [
     "Animation",
     "Avatar",
@@ -62,5 +62,34 @@
     "Video": {
       "cover": "https://image.gw124.com/Vertical Background/10dc2f00-30bb-4482-a5b5-f780128c07e4.gif"
     }
+  },
+  "footer-social": {
+    "secondLineEnabled": true,
+    "links": [
+      {
+        "name": "Github",
+        "url": "https://github.com/GWen124",
+        "icon": "Github",
+        "enabled": true
+      },
+      {
+        "name": "Blog",
+        "url": "https://blog.gw124.com/",
+        "icon": "Blog",
+        "enabled": true
+      },
+      {
+        "name": "Email",
+        "url": "mailto:admin@gw124.com",
+        "icon": "Envelope",
+        "enabled": true
+      },
+      {
+        "name": "Telegram",
+        "url": "https://t.me/WenGe124_Bot",
+        "icon": "Telegram",
+        "enabled": false
+      }
+    ]
   }
 }
