@@ -152,28 +152,6 @@ p { margin-top: 0; }
 .banner.error { background: var(--err-bg); color: var(--err-text); border-color: #f5c9c9; }
 .notice { background: var(--warn-bg); color: var(--warn-text); border-color: #f2d9a6; }
 
-.login-card {
-  position: relative;
-  overflow: hidden;
-  max-width: 650px;
-  margin: 3.2rem auto;
-  text-align: center;
-  padding: 3rem 2.4rem 2.7rem;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 26px;
-  box-shadow: 0 24px 70px rgba(28, 59, 100, 0.12), 0 2px 8px rgba(28, 59, 100, 0.05);
-}
-.login-glow { position: absolute; inset: -2px 0 auto; height: 150px; background: radial-gradient(closest-side, rgba(59, 130, 246, 0.15), transparent); pointer-events: none; }
-.login-lock { position: relative; width: 68px; height: 68px; display: inline-flex; align-items: center; justify-content: center; border-radius: 20px; color: #fff; background: linear-gradient(145deg, #3b82f6, #1d4ed8); box-shadow: 0 12px 28px rgba(37, 99, 235, 0.28); margin-bottom: 1.1rem; }
-.login-lock svg { width: 34px; height: 34px; }
-.login-eyebrow { position: relative; display: block; color: #2563eb; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.18em; margin-bottom: 0.35rem; }
-.login-card h1 { position: relative; font-size: 1.85rem; letter-spacing: -0.02em; }
-.login-card p { position: relative; color: var(--muted); max-width: 510px; margin: 0.7rem auto 1rem; }
-.login-points { position: relative; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.45rem; }
-.login-points span { padding: 0.25rem 0.7rem; border-radius: 999px; background: #f1f6fc; border: 1px solid #e0ebf6; color: #526b85; font-size: 0.78rem; font-weight: 550; }
-#login-progress { margin-top: 0.75rem; min-height: 1.3em; }
-
 /* ------------------------------------------------------------------ 后台功能标签 */
 .admin-tabs {
   display: flex;
@@ -522,28 +500,19 @@ select.font-control { cursor: pointer; }
   .footer-edit-fields { gap: 0.55rem; }
   .save-actions { align-items: stretch; flex-direction: column; gap: 0.55rem; }
   .save-bar .btn-primary { width: 100%; }
-  .login-card { margin: 1.6rem auto; padding: 2.1rem 1.2rem; }
-  .login-card h1 { font-size: 1.6rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
 
-/* ------------------------------------------------------------------ 相册排序方案 */
-.sort-layout { display: grid; grid-template-columns: minmax(220px, 310px) minmax(0, 1fr); gap: 0.9rem 1.1rem; align-items: stretch; }
-.sort-layout .form-row { margin-bottom: 0; }
-.sort-layout select { background: #fff; font-weight: 600; }
-.sort-hint { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.68rem 0.82rem; border-radius: 11px; background: #f1f7ff; border: 1px solid #d6e6fa; color: #365a81; font-size: 0.83rem; line-height: 1.65; }
-.sort-hint p { margin: 0; }
-.sort-hint-icon { flex: none; width: 20px; height: 20px; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #dbeafe; color: #1d5bb0; font-size: 0.72rem; font-weight: 800; font-style: italic; font-family: Georgia, serif; }
-.album-order-editor { margin-top: 1.05rem; padding-top: 1rem; border-top: 1px solid var(--border); }
-.album-order-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.78rem; }
+/* ------------------------------------------------------------------ 相册手动排序 */
+.album-order-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.82rem; }
 .album-order-head > div { display: flex; flex-direction: column; gap: 0.14rem; }
 .album-order-head strong { color: #1d334a; font-size: 0.92rem; }
 .album-order-head small { color: var(--muted); font-size: 0.79rem; line-height: 1.55; }
 .btn-small { padding: 0.4rem 0.72rem; font-size: 0.79rem; border-radius: 8px; }
 .album-order-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; }
-.album-order-item { display: flex; align-items: center; gap: 0.65rem; min-width: 0; padding: 0.52rem 0.6rem; border: 1px solid #e1eaf3; border-radius: 11px; background: linear-gradient(180deg, #fbfdff, #f6faff); transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease; }
+.album-order-item { display: flex; align-items: center; gap: 0.65rem; min-width: 0; padding: 0.52rem 0.6rem; border: 1px solid #e1eaf3; border-radius: 11px; background: linear-gradient(180deg, #fbfdff, #f6faff); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .album-order-item:hover { border-color: #bcd4ef; box-shadow: 0 3px 10px rgba(32, 72, 120, 0.06); }
 .order-rank { flex: none; width: 29px; height: 29px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; background: #e6f0fd; color: #235fa9; font-size: 0.72rem; font-weight: 750; font-variant-numeric: tabular-nums; }
 .order-info { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
@@ -553,7 +522,38 @@ select.font-control { cursor: pointer; }
 .order-controls .icon-btn { width: 29px; height: 29px; font-size: 0.82rem; }
 .album-order-empty { grid-column: 1 / -1; padding: 1rem; text-align: center; color: var(--muted); font-size: 0.84rem; border: 1px dashed #cbd9e8; border-radius: 11px; background: #f9fbfe; }
 @media (max-width: 840px) {
-  .sort-layout { grid-template-columns: 1fr; }
   .album-order-list { grid-template-columns: 1fr; }
   .album-order-head { flex-direction: column; }
+}
+
+/* ------------------------------------------------------------------ 媒体全选与重命名 */
+.library-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.55rem 0.75rem; margin-top: 0.85rem; padding: 0.62rem 0.75rem; border: 1px solid #dce8f5; border-radius: 12px; background: linear-gradient(180deg, #f8fbff, #f2f8ff); }
+.select-all-control { display: inline-flex; align-items: center; gap: 0.46rem; cursor: pointer; color: #1d3854; font-size: 0.86rem; font-weight: 650; user-select: none; }
+.select-all-control input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; margin: 0; }
+.select-all-control input:disabled { cursor: not-allowed; opacity: 0.5; }
+.selection-summary { display: inline-flex; align-items: center; padding: 0.12rem 0.56rem; border-radius: 999px; background: #e2eefc; color: #205ca5; font-size: 0.76rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.library-tip { margin-left: auto; color: var(--muted); font-size: 0.75rem; }
+.library summary.album-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.album-summary-main { display: flex; align-items: center; gap: 0.42rem; min-width: 0; }
+.library summary .album-summary-name { color: #1d354e; font-weight: 700; font-size: 0.9rem; margin-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library summary .album-summary-count { color: var(--muted); font-size: 0.8rem; font-weight: 500; margin-left: 0; white-space: nowrap; }
+.rename-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.24rem; flex: none; padding: 0.26rem 0.55rem; border: 1px solid #d4e1ef; border-radius: 8px; background: #fff; color: #2860a5; font: inherit; font-size: 0.75rem; font-weight: 650; line-height: 1.35; white-space: nowrap; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.rename-btn:hover:not(:disabled) { background: #eaf4ff; border-color: #9dc0ec; color: #1a56a5; }
+.rename-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.album-rename-btn { padding: 0.3rem 0.62rem; background: rgba(255, 255, 255, 0.72); }
+.media-list .media-item { padding: 0.18rem 0; }
+.media-row { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.media-check-label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+.media-check-label .media-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
+.media-check-label .media-size { flex: none; }
+.media-rename-btn { padding: 0.2rem 0.45rem; font-size: 0.72rem; color: #506b86; border-color: #dbe5ef; background: #fff; }
+.modal-panel.rename-panel { width: min(480px, 100%); padding: 1.3rem 1.4rem 1.35rem; }
+.rename-desc { margin: 0 0 0.9rem; line-height: 1.68; }
+.rename-panel #rename-input { font-weight: 600; }
+.rename-error { margin: 0 0 0.75rem; padding: 0.58rem 0.72rem; border: 1px solid #f3c1c1; border-radius: 9px; background: #fdecec; color: #9b1c1c; font-size: 0.82rem; line-height: 1.55; }
+.rename-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.55rem; }
+@media (max-width: 660px) {
+  .library-tip { width: 100%; margin-left: 0; }
+  .library summary.album-summary { flex-wrap: wrap; }
+  .rename-actions .btn { flex: 1; }
 }

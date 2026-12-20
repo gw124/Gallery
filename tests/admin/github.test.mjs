@@ -13,6 +13,8 @@ import {
   encodeBase64Utf8,
   decodeBase64Utf8,
   listAlbumsFromTree,
+  planMediaRename,
+  planAlbumRename,
   githubRequest,
   publishCommit,
   findPublishRun,
@@ -212,4 +214,82 @@ test('findPublishRun 按提交 SHA 精确匹配', async () => {
   assert.equal(run.id, 2);
   assert.match(seen[0][0], /actions\/runs\?branch=albums&event=push&per_page=30$/);
   assert.equal(seen[0][1], 'Bearer tok');
+});
+
+test('planMediaRename：只改文件名主体、保留扩展名、拒绝冲突与路径穿越', () => {
+  assert.deepEqual(
+    planMediaRename('Animation', 'old.png', '  新名字 Demo.PNG ', ['Animation/old.png', 'Animation/other.png']),
+    { from: 'Animation/old.png', to: 'Animation/新名字 Demo.png', newName: '新名字 Demo.png', album: 'Animation' },
+  );
+  assert.equal(planMediaRename('A', 'v.MP4', 'clip.mp4', ['A/v.MP4']).newName, 'clip.mp4');
+  assert.throws(() => planMediaRename('A', 'a.png', 'a.png', ['A/a.png']), /相同/);
+  assert.throws(() => planMediaRename('A', 'a.png', 'b.jpg', ['A/a.png']), /扩展名需保持 \.png/);
+  assert.throws(() => planMediaRename('A', 'a.png', 'newname', ['A/a.png']), /保留原扩展名 \.png/);
+  assert.throws(() => planMediaRename('A', 'a.png', '../b.png', ['A/a.png']), /路径分隔符/);
+  assert.throws(() => planMediaRename('A', 'a.png', 'sub/b.png', ['A/a.png']), /路径分隔符/);
+  assert.throws(() => planMediaRename('A', 'a.png', 'other.png', ['A/a.png', 'A/other.png']), /已存在同名文件/);
+  assert.throws(() => planMediaRename('A', 'a.txt', 'b.txt', []), /不支持的媒体文件/);
+});
+
+test('planAlbumRename：复用全部 blob SHA 移动目录，拒绝保留名/已存在相册/非法路径', () => {
+  const entries = [
+    { path: 'assets', type: 'tree', sha: 't0' },
+    { path: 'config.json', type: 'blob', sha: 't1' },
+    { path: 'Animation/a.png', type: 'blob', sha: 's1' },
+    { path: 'Animation/sub/clip.mp4', type: 'blob', sha: 's2' },
+    { path: 'Animation2/x.png', type: 'blob', sha: 's3' },
+    { path: 'Avatar/b.png', type: 'blob', sha: 's4' },
+  ];
+  const plan = planAlbumRename('Animation', ' 动画精选 ', entries);
+  assert.equal(plan.from, 'Animation');
+  assert.equal(plan.to, '动画精选');
+  assert.equal(plan.newName, '动画精选');
+  assert.deepEqual(plan.renames, [
+    { from: 'Animation/a.png', to: '动画精选/a.png', sha: 's1' },
+    { from: 'Animation/sub/clip.mp4', to: '动画精选/sub/clip.mp4', sha: 's2' },
+  ]);
+  assert.throws(() => planAlbumRename('Animation', 'Animation', entries), /相同/);
+  assert.throws(() => planAlbumRename('Animation', 'Avatar', entries), /已存在或被保留/);
+  assert.throws(() => planAlbumRename('Animation', 'assets', entries), /已存在或被保留/);
+  assert.throws(() => planAlbumRename('Animation', 'config.json', entries), Error);
+  assert.throws(() => planAlbumRename('Animation', '../bad', entries), /路径分隔符/);
+  assert.throws(() => planAlbumRename('Empty', 'NewName', entries), /没有可重命名/);
+});
+
+test('publishCommit 通过 renames 在一个提交内移动已有 blob，不上传新 blob', async () => {
+  const calls = [];
+  const progress = [];
+  const fetchImpl = async (url, init) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace('/repos/o/r', '');
+    const method = init.method;
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ method, path, body });
+    if (method === 'GET' && path === '/git/ref/heads/main') return jsonResponse({ object: { sha: 'commit1' } });
+    if (method === 'GET' && path === '/git/commits/commit1') return jsonResponse({ sha: 'commit1', tree: { sha: 'tree1' } });
+    if (method === 'GET' && path === '/git/trees/tree1') return jsonResponse({ tree: [], truncated: false });
+    if (method === 'POST' && path === '/git/blobs') return jsonResponse({ message: 'rename should not upload blobs' }, 500);
+    if (method === 'POST' && path === '/git/trees') return jsonResponse({ sha: 'tree2' }, 201);
+    if (method === 'POST' && path === '/git/commits') return jsonResponse({ sha: 'commit2' }, 201);
+    if (method === 'PATCH' && path === '/git/refs/heads/main') return jsonResponse({ object: { sha: 'commit2' } });
+    return jsonResponse({ message: `unexpected ${method} ${path}` }, 500);
+  };
+  const result = await publishCommit({
+    token: 't', owner: 'o', repo: 'r', branch: 'main', message: 'Rename media',
+    renames: [{ from: 'A/old.png', to: 'A/new.png', sha: 'blob-old' }],
+    fetchImpl, onProgress: (event) => progress.push(event.stage),
+  });
+  assert.deepEqual(result, { commitSha: 'commit2', treeSha: 'tree2' });
+  assert.deepEqual(progress, ['tree', 'ref', 'done']);
+  assert.equal(calls.some((call) => call.path === '/git/blobs'), false);
+  const treeCall = calls.find((call) => call.path === '/git/trees');
+  assert.deepEqual(treeCall.body, {
+    base_tree: 'tree1',
+    tree: [
+      { path: 'A/new.png', mode: '100644', type: 'blob', sha: 'blob-old' },
+      { path: 'A/old.png', mode: '100644', type: 'blob', sha: null },
+    ],
+  });
+  assert.deepEqual(calls.find((call) => call.method === 'POST' && call.path === '/git/commits').body.parents, ['commit1']);
+  await assert.rejects(() => publishCommit({ token: 't', owner: 'o', repo: 'r', branch: 'main', message: 'x', renames: [{ from: 'A/a.png', to: 'A/a.png', sha: 's' }], fetchImpl }), /重命名信息无效/);
 });

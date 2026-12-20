@@ -8,39 +8,21 @@ import { footerSocialFromConfig, validateFooterSocial } from './footer-settings.
 import { siteFontsFromConfig, validateSiteFonts } from './font-settings.mjs';
 
 const CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
-
-export const ALBUM_SORT_OPTIONS = Object.freeze([
-  Object.freeze({ value: 'default', label: '默认 · 数字序号优先' }),
-  Object.freeze({ value: 'name-asc', label: '名称 A → Z' }),
-  Object.freeze({ value: 'name-desc', label: '名称 Z → A' }),
-  Object.freeze({ value: 'count-desc', label: '媒体数量 多 → 少' }),
-  Object.freeze({ value: 'count-asc', label: '媒体数量 少 → 多' }),
-  Object.freeze({ value: 'custom', label: '自定义顺序（手动调整）' }),
-]);
-const ALBUM_SORT_VALUES = new Set(ALBUM_SORT_OPTIONS.map((item) => item.value));
-export const DEFAULT_ALBUM_SORT = 'default';
 const MAX_ALBUM_ORDER = 500;
 
-/** 相册排序方案：只接受生成器与后台共同支持的固定枚举。 */
-export function validateAlbumSort(value) {
-  const mode = typeof value === 'string' ? value.trim() : '';
-  if (!ALBUM_SORT_VALUES.has(mode)) throw new Error('相册排序方案无效，请从后台列表中选择');
-  return mode;
-}
-
-/** 自定义顺序：使用相册文件夹名（即 config.json 的 galleries 键），去空白、去重并限制数量。 */
+/** 手动排序：使用相册文件夹名（即 config.json 的 galleries 键），去空白、去重并限制数量。 */
 export function validateAlbumOrder(value) {
   if (value === undefined || value === null) return [];
-  if (!Array.isArray(value)) throw new Error('自定义相册顺序必须是数组');
-  if (value.length > MAX_ALBUM_ORDER) throw new Error(`自定义相册顺序最多 ${MAX_ALBUM_ORDER} 项`);
+  if (!Array.isArray(value)) throw new Error('手动相册顺序必须是数组');
+  if (value.length > MAX_ALBUM_ORDER) throw new Error(`手动相册顺序最多 ${MAX_ALBUM_ORDER} 项`);
   const order = [];
   const seen = new Set();
   value.forEach((raw, index) => {
-    if (typeof raw !== 'string') throw new Error(`自定义相册顺序第 ${index + 1} 项必须是文本`);
+    if (typeof raw !== 'string') throw new Error(`手动相册顺序第 ${index + 1} 项必须是文本`);
     const name = raw.trim();
-    if (!name) throw new Error(`自定义相册顺序第 ${index + 1} 项不能为空`);
+    if (!name) throw new Error(`手动相册顺序第 ${index + 1} 项不能为空`);
     if (name.length > 120 || name.includes('/') || name.includes('\\') || name.startsWith('.')) {
-      throw new Error(`自定义相册顺序第 ${index + 1} 项包含无效相册名`);
+      throw new Error(`手动相册顺序第 ${index + 1} 项包含无效相册名`);
     }
     if (!seen.has(name)) { seen.add(name); order.push(name); }
   });
@@ -119,8 +101,6 @@ export function validateCover(value) {
 export function formFromConfig(config) {
   if (!isPlainObject(config)) throw new Error('config.json 顶层必须是对象');
   const galleries = isPlainObject(config.galleries) ? config.galleries : {};
-  let albumSort = DEFAULT_ALBUM_SORT;
-  try { albumSort = validateAlbumSort(config['album-sort'] ?? DEFAULT_ALBUM_SORT); } catch { /* 旧/非法配置回退默认 */ }
   let albumOrder = [];
   try { albumOrder = validateAlbumOrder(config['album-order'] ?? []); } catch { /* 旧/非法顺序忽略，使用全部相册 */ }
   return {
@@ -129,7 +109,6 @@ export function formFromConfig(config) {
     footerLink: typeof config['footer-link'] === 'string' ? config['footer-link'] : '#',
     startDate: config['start-date'] == null ? '' : String(config['start-date']),
     startYear: config['start-year'] == null ? '' : String(config['start-year']),
-    albumSort,
     albumOrder,
     galleries: JSON.parse(JSON.stringify(galleries)),
     footerSocial: footerSocialFromConfig(config),
@@ -145,7 +124,7 @@ export function coverForAlbum(config, albumName) {
 
 /**
  * 把后台表单合并回原始配置，保留 input/output 等未编辑字段和未知相册的旧封面。
- * form: { title, footer, footerLink, startDate, startYear, albumSort, albumOrder, covers: {album: cover}, footerSocial, fonts }
+ * form: { title, footer, footerLink, startDate, startYear, albumOrder, covers: {album: cover}, footerSocial, fonts }
  */
 export function applyGallerySettings(original, form) {
   if (!isPlainObject(original)) throw new Error('原始配置无效');
@@ -161,8 +140,8 @@ export function applyGallerySettings(original, form) {
   if (startDate) next['start-date'] = startDate; else delete next['start-date'];
   if (startYear) next['start-year'] = Number(startYear); else delete next['start-year'];
 
-  // 相册排序：方案写入 album-sort；手动顺序写入 album-order（仅 custom 模式使用，但切回方案仍保留草稿）
-  if (form.albumSort !== undefined) next['album-sort'] = validateAlbumSort(form.albumSort);
+  // 相册手动排序：只保存 album-order 列表；旧试验性的 album-sort 方案字段在保存时清理
+  delete next['album-sort'];
   if (form.albumOrder !== undefined) {
     const albumOrder = validateAlbumOrder(form.albumOrder);
     if (albumOrder.length) next['album-order'] = albumOrder; else delete next['album-order'];
@@ -199,6 +178,53 @@ export function applyGallerySettings(original, form) {
   // 在线字体设置（参考 HomePage）：四区域全部使用新版 fontA/fontB
   if (form.fonts !== undefined) {
     next.fonts = validateSiteFonts(form.fonts);
+  }
+  return next;
+}
+
+function escapeRegExpText(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** 在原封面引用中精确替换路径前缀；同时兼容原始字符与 percent-encoded URL。 */
+export function replacePathReference(value, oldPath, newPath) {
+  if (typeof value !== 'string' || !oldPath) return value;
+  const pairs = [[oldPath, newPath]];
+  const encodedOld = oldPath.split('/').map(encodeURIComponent).join('/');
+  const encodedNew = newPath.split('/').map(encodeURIComponent).join('/');
+  if (encodedOld !== oldPath) pairs.push([encodedOld, encodedNew]);
+  let result = value;
+  for (const [from, to] of pairs) {
+    const pattern = new RegExp(`(^|[/=])${escapeRegExpText(from)}(?=$|[/?#])`, 'g');
+    result = result.replace(pattern, (match, prefix) => prefix + to);
+  }
+  return result;
+}
+
+/** 相册或媒体改名时，同步迁移 config.json 中引用旧路径的封面及手动排序键。 */
+export function migrateRenamedPaths(config, oldPath, newPath) {
+  const next = JSON.parse(JSON.stringify(config || {}));
+  if (next.galleries && typeof next.galleries === 'object' && !Array.isArray(next.galleries)) {
+    const galleries = next.galleries;
+    const hasOldKey = Object.prototype.hasOwnProperty.call(galleries, oldPath);
+    const updated = {};
+    for (const [key, entry] of Object.entries(galleries)) {
+      let value = entry && typeof entry === 'object' && !Array.isArray(entry) ? { ...entry } : entry;
+      if (value && typeof value.cover === 'string') value.cover = replacePathReference(value.cover, oldPath, newPath);
+      if (key === oldPath) updated[newPath] = value;
+      else if (key === newPath && hasOldKey) continue;
+      else updated[key] = value;
+    }
+    next.galleries = updated;
+  }
+  if (Array.isArray(next['album-order'])) {
+    const seen = new Set();
+    const order = [];
+    for (const raw of next['album-order']) {
+      const name = raw === oldPath ? newPath : raw;
+      if (typeof name === 'string' && !seen.has(name)) { seen.add(name); order.push(name); }
+    }
+    next['album-order'] = order;
   }
   return next;
 }

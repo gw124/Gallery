@@ -12,6 +12,8 @@ import {
   parseGalleryConfig,
   publishCommit,
   listAlbumsFromTree,
+  planMediaRename,
+  planAlbumRename,
   sanitizeAlbumName,
   sanitizeFileName,
   uniqueMediaPath,
@@ -28,6 +30,7 @@ import {
   coverForAlbum,
   applyGallerySettings,
   serializeGalleryConfig,
+  migrateRenamedPaths,
 } from './lib/settings.mjs';
 import {
   MAX_FOOTER_LINKS,
@@ -80,6 +83,7 @@ const state = {
   footerDraft: defaultFooterSocial(),
   fontsDraft: defaultSiteFonts(),
   albumOrderDraft: [],
+  renameTarget: null,
   iconData: null,
   iconTargetIndex: null,
   activeTab: 'upload',
@@ -202,14 +206,15 @@ function logout(message = '') {
   state.tree = []; state.albums = []; state.config = null; state.configText = ''; state.queue = [];
   state.pollSeq += 1;
   state.footerDraft = defaultFooterSocial(); state.fontsDraft = defaultSiteFonts(); state.albumOrderDraft = []; state.iconTargetIndex = null;
+  state.renameTarget = null;
   const picker = $('icon-picker'); if (picker) picker.hidden = true;
+  const renameModal = $('rename-modal'); if (renameModal) renameModal.hidden = true;
   clearStoredAuth();
   $('dashboard').hidden = true;
   $('user-area').hidden = true;
   $('upload-queue').textContent = '';
   $('albums-library').textContent = '';
   $('covers-list').textContent = '';
-  if (OAUTH_ENABLED) $('login-view').hidden = false;
   if (message) showBanner(message, 'warn');
 }
 
@@ -295,11 +300,8 @@ async function handleOAuthCallback() {
 
   if (oauthError) throw new Error(errorDescription || `GitHub 授权失败：${oauthError}`);
   if (!code || !returnedState || !savedState || returnedState !== savedState) throw new Error('登录状态校验失败，请重新点击登录');
-  $('login-progress').textContent = '正在完成 GitHub 授权…';
-  try {
-    const data = await postWorker('/callback', { code, redirect_uri: OAUTH.redirectUri });
-    await applyTokenResponse(data);
-  } finally { $('login-progress').textContent = ''; }
+  const data = await postWorker('/callback', { code, redirect_uri: OAUTH.redirectUri });
+  await applyTokenResponse(data);
   return true;
 }
 
@@ -380,9 +382,7 @@ function fillSettingsForm() {
   const copyrightSource = String(form.startDate || form.startYear || '').trim();
   const copyrightYear = copyrightSource.match(/^(\d{4})/);
   $('setting-start-date').value = copyrightYear ? copyrightYear[1] : '';
-  $('setting-album-sort').value = form.albumSort;
   state.albumOrderDraft = mergeAlbumOrder(form.albumOrder, state.albums);
-  syncAlbumSortUI();
   renderAlbumOrderEditor();
   state.fontsDraft = cloneSiteFonts(form.fonts || defaultSiteFonts());
   renderFontsEditor();
@@ -392,16 +392,7 @@ function fillSettingsForm() {
   renderFooterEditor();
 }
 
-/* ------------------------------ 相册排序方案与自定义顺序 ------------------------------ */
-
-const ALBUM_SORT_HINTS = Object.freeze({
-  default: '识别文件夹开头的「数字 + 分隔符」序号并从小到大排列；没有序号的相册按名称升序排在最后。',
-  'name-asc': '按画廊里显示的相册名称从 A 到 Z 排列，忽略文件夹开头的数字序号。',
-  'name-desc': '按画廊里显示的相册名称从 Z 到 A 排列，忽略文件夹开头的数字序号。',
-  'count-desc': '媒体数量最多的相册排在最前；数量相同时按默认规则排序。',
-  'count-asc': '媒体数量最少的相册排在最前；数量相同时按默认规则排序。',
-  custom: '按下方自定义列表从上到下展示；不在列表里的新相册按默认规则排在最后。',
-});
+/* ------------------------------ 相册手动排序 ------------------------------ */
 
 function albumDisplayName(name) {
   const match = String(name || '').match(/^\d+[-_.\s]+(.+)$/);
@@ -426,12 +417,6 @@ function mergeAlbumOrder(savedOrder, albums) {
     if (!seen.has(album.name)) { seen.add(album.name); merged.push(album.name); }
   }
   return merged;
-}
-
-function syncAlbumSortUI() {
-  const mode = $('setting-album-sort').value;
-  $('album-sort-hint').textContent = ALBUM_SORT_HINTS[mode] || ALBUM_SORT_HINTS.default;
-  $('album-order-editor').hidden = mode !== 'custom';
 }
 
 function moveAlbumOrder(index, offset) {
@@ -767,13 +752,21 @@ function updateActionButtons() {
     control.disabled = state.busy || control.dataset.locked === '1';
   });
   document.querySelectorAll('#fonts-editor .font-control').forEach((control) => { control.disabled = state.busy; });
-  const sortSelect = $('setting-album-sort');
-  if (sortSelect) sortSelect.disabled = state.busy;
   const resetOrder = $('reset-album-order');
   if (resetOrder) resetOrder.disabled = state.busy;
   document.querySelectorAll('#album-order-list .order-btn').forEach((button) => {
     button.disabled = state.busy || button.dataset.locked === '1';
   });
+  const renameConfirm = $('rename-confirm');
+  if (renameConfirm) {
+    renameConfirm.disabled = state.busy;
+    const renameInput = $('rename-input');
+    if (renameInput) renameInput.disabled = state.busy;
+    const renameCancel = $('rename-cancel');
+    if (renameCancel) renameCancel.disabled = state.busy;
+    document.querySelectorAll('.rename-btn').forEach((button) => { button.disabled = state.busy; });
+  }
+  updateSelectionUI();
 }
 
 function setBusy(busy) {
@@ -781,32 +774,166 @@ function setBusy(busy) {
   updateActionButtons();
 }
 
+function updateSelectionUI() {
+  const boxes = Array.from(document.querySelectorAll('#albums-library .delete-check'));
+  const selected = boxes.filter((box) => box.checked);
+  const selectAll = $('select-all-media');
+  if (selectAll) {
+    selectAll.disabled = state.busy || boxes.length === 0;
+    selectAll.checked = boxes.length > 0 && selected.length === boxes.length;
+    selectAll.indeterminate = selected.length > 0 && selected.length < boxes.length;
+  }
+  const summary = $('selection-summary');
+  if (summary) summary.textContent = boxes.length ? `已选 ${selected.length} / ${boxes.length} 项` : '暂无可管理的媒体';
+}
+
 function renderLibrary() {
   const host = $('albums-library');
   host.textContent = '';
-  if (!state.albums.length) { host.appendChild(el('p', 'muted', `${REPO.branch} 分支里还没有相册媒体。`)); return; }
+  if (!state.albums.length) {
+    host.appendChild(el('p', 'muted', `${REPO.branch} 分支里还没有相册媒体。`));
+    updateSelectionUI();
+    return;
+  }
   for (const album of state.albums) {
     const details = document.createElement('details');
-    const summary = el('summary', '', album.name);
-    summary.appendChild(el('span', '', ` · ${album.count} 项`));
+    details.dataset.libraryAlbum = album.name;
+    const summary = el('summary', 'album-summary');
+    const summaryLeft = el('div', 'album-summary-main');
+    summaryLeft.appendChild(el('strong', 'album-summary-name', album.name));
+    summaryLeft.appendChild(el('span', 'album-summary-count', `${album.count} 项`));
+    summary.appendChild(summaryLeft);
+    const renameAlbum = el('button', 'rename-btn album-rename-btn', '✎ 重命名相册');
+    renameAlbum.type = 'button'; renameAlbum.title = `重命名相册 ${album.name}`;
+    renameAlbum.setAttribute('aria-label', `重命名相册 ${album.name}`);
+    renameAlbum.disabled = state.busy;
+    renameAlbum.addEventListener('click', (event) => {
+      event.preventDefault(); event.stopPropagation();
+      openRenameModal({ type: 'album', album: album.name, count: album.count });
+    });
+    summary.appendChild(renameAlbum);
     details.appendChild(summary);
     const list = el('ul', 'media-list');
     for (const file of album.files) {
-      const item = document.createElement('li');
-      const label = document.createElement('label');
+      const item = el('li', 'media-item');
+      const row = el('div', 'media-row');
+      const label = el('label', 'media-check-label');
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox'; checkbox.className = 'delete-check'; checkbox.value = file.path;
       checkbox.dataset.size = String(file.size || 0);
+      checkbox.setAttribute('aria-label', `选择 ${album.name}/${file.name}`);
       checkbox.addEventListener('change', updateActionButtons);
       label.appendChild(checkbox);
       label.appendChild(el('span', 'badge', file.kind === 'video' ? '视频' : '图片'));
       label.appendChild(el('span', 'media-name', file.name));
       label.appendChild(el('span', 'media-size', formatBytes(file.size || 0)));
-      item.appendChild(label);
+      row.appendChild(label);
+      const renameFile = el('button', 'rename-btn media-rename-btn', '✎ 重命名');
+      renameFile.type = 'button'; renameFile.title = `重命名 ${file.name}`;
+      renameFile.setAttribute('aria-label', `重命名 ${file.name}`);
+      renameFile.disabled = state.busy;
+      renameFile.addEventListener('click', () => openRenameModal({ type: 'media', album: album.name, path: file.path, fileName: file.name }));
+      row.appendChild(renameFile);
+      item.appendChild(row);
       list.appendChild(item);
     }
     details.appendChild(list);
     host.appendChild(details);
+  }
+  updateSelectionUI();
+}
+
+/* ------------------------------ 重命名相册 / 媒体（单个 Git 提交，自动发布） ------------------------------ */
+
+function setRenameError(message = '') {
+  const box = $('rename-error');
+  if (!box) return;
+  box.hidden = !message;
+  box.textContent = message;
+}
+
+function closeRenameModal() {
+  if (state.busy) return;
+  $('rename-modal').hidden = true;
+  state.renameTarget = null;
+  setRenameError('');
+}
+
+function openRenameModal(target) {
+  if (state.busy || !target) return;
+  state.renameTarget = target;
+  setRenameError('');
+  if (target.type === 'album') {
+    $('rename-modal-title').textContent = '重命名相册';
+    $('rename-target-desc').textContent = `将相册「${target.album}」及其中的 ${target.count} 个媒体一起改名；相册页面、封面引用与手动排序会同步更新，旧页面链接将失效。`;
+    $('rename-input-label').textContent = '新的相册名称';
+    $('rename-input').maxLength = 80;
+    $('rename-input').value = target.album;
+  } else {
+    $('rename-modal-title').textContent = '重命名媒体文件';
+    $('rename-target-desc').textContent = `重命名相册「${target.album}」中的文件。只修改文件名，必须保留原扩展名，扩展名不同将无法保存。`;
+    $('rename-input-label').textContent = '新的文件名（含扩展名）';
+    $('rename-input').maxLength = 200;
+    $('rename-input').value = target.fileName;
+  }
+  $('rename-modal').hidden = false;
+  window.requestAnimationFrame(() => { $('rename-input').focus(); $('rename-input').select(); });
+}
+
+/** 相册或文件改名时，同步迁移 config.json 中引用旧路径的封面及手动排序键。 */
+async function handleRenameSubmit(event) {
+  if (event) event.preventDefault();
+  if (state.busy || !state.renameTarget) return;
+  const target = state.renameTarget;
+  const input = $('rename-input').value;
+  let token; let plan; let files = []; let renames = []; let message = ''; let preferredAlbum = target.album;
+  try {
+    token = await getValidToken();
+    if (target.type === 'album') {
+      plan = planAlbumRename(target.album, input, state.tree);
+      renames = plan.renames;
+      const nextConfig = migrateRenamedPaths(state.config, target.album, plan.newName);
+      const text = serializeGalleryConfig(nextConfig);
+      if (text !== state.configText) files = [{ path: 'config.json', base64: encodeBase64Utf8(text) }];
+      message = `Rename album ${target.album} to ${plan.newName} via Gallery admin`;
+      preferredAlbum = plan.newName;
+    } else {
+      const album = state.albums.find((item) => item.name === target.album);
+      const file = album && album.files.find((item) => item.path === target.path);
+      if (!file) throw new Error('媒体文件已不存在，请刷新内容后重试');
+      if (typeof file.sha !== 'string' || !file.sha) throw new Error('缺少文件版本信息，请刷新内容后重试');
+      plan = planMediaRename(target.album, file.name, input, state.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path));
+      renames = [{ from: plan.from, to: plan.to, sha: file.sha }];
+      const nextConfig = migrateRenamedPaths(state.config, plan.from, plan.to);
+      const text = serializeGalleryConfig(nextConfig);
+      if (text !== state.configText) files = [{ path: 'config.json', base64: encodeBase64Utf8(text) }];
+      message = `Rename media ${plan.from} to ${plan.to} via Gallery admin`;
+    }
+  } catch (error) {
+    setRenameError(errorMessage(error));
+    return;
+  }
+
+  setBusy(true);
+  setRenameError('');
+  $('rename-confirm').textContent = '正在提交…';
+  try {
+    const result = await publishCommit({
+      token, owner: REPO.owner, repo: REPO.name, branch: REPO.branch,
+      message, files, renames,
+    });
+    $('rename-modal').hidden = true;
+    state.renameTarget = null;
+    const label = target.type === 'album' ? `已将相册「${target.album}」重命名为「${plan.newName}」` : `已将「${target.fileName}」重命名为「${plan.newName}」`;
+    showBanner(`✅ ${label}，提交 ${result.commitSha.slice(0, 7)}，正在自动重新发布。`, 'ok');
+    await loadWorkspace(preferredAlbum);
+    void watchPublish(result.commitSha);
+  } catch (error) {
+    setRenameError(errorMessage(error));
+    if (error instanceof GitHubApiError && error.status === 401) explainFailure(error);
+  } finally {
+    $('rename-confirm').textContent = '确认重命名并发布';
+    setBusy(false);
   }
 }
 
@@ -939,7 +1066,6 @@ function collectSettingsForm() {
     footerLink: $('setting-footer-link').value,
     startDate: $('setting-start-date').value.trim(),
     startYear: '',
-    albumSort: $('setting-album-sort').value,
     albumOrder: [...(state.albumOrderDraft || [])],
     covers,
     footerSocial: {
@@ -1013,8 +1139,7 @@ async function handleDelete() {
 /* ------------------------------------------------------------------ 启动 */
 
 function bindEvents() {
-  $('login-btn').addEventListener('click', loginWithGitHub);
-  $('logout-btn').addEventListener('click', () => { logout(); showBanner('已退出登录', 'info'); });
+  $('logout-btn').addEventListener('click', () => { logout(); window.location.assign(new URL('../', window.location.href).href); });
   $('album-select').addEventListener('change', syncNewAlbumVisibility);
   $('file-input').addEventListener('change', (event) => { addFiles(event.target.files); event.target.value = ''; });
   const zone = $('drop-zone');
@@ -1024,6 +1149,16 @@ function bindEvents() {
   $('upload-btn').addEventListener('click', handleUpload);
   $('settings-form').addEventListener('submit', handleSaveSettings);
   $('delete-btn').addEventListener('click', handleDelete);
+  $('select-all-media').addEventListener('change', (event) => {
+    if (state.busy) return;
+    document.querySelectorAll('#albums-library .delete-check').forEach((box) => { box.checked = event.target.checked; });
+    updateActionButtons();
+  });
+  $('rename-form').addEventListener('submit', handleRenameSubmit);
+  $('rename-input').addEventListener('input', () => { if (!$('rename-error').hidden) setRenameError(''); });
+  $('rename-cancel').addEventListener('click', closeRenameModal);
+  $('rename-modal-close').addEventListener('click', closeRenameModal);
+  document.querySelectorAll('[data-rename-close]').forEach((node) => node.addEventListener('click', closeRenameModal));
   $('refresh-btn').addEventListener('click', async () => {
     if (state.busy) return;
     setBusy(true);
@@ -1033,7 +1168,6 @@ function bindEvents() {
   $('footer-second-line-enabled').addEventListener('change', (event) => {
     state.footerDraft.secondLineEnabled = event.target.checked;
   });
-  $('setting-album-sort').addEventListener('change', syncAlbumSortUI);
   $('reset-album-order').addEventListener('click', () => {
     if (state.busy) return;
     state.albumOrderDraft = defaultAlbumOrder();
@@ -1052,7 +1186,11 @@ function bindEvents() {
   $('icon-picker-search').addEventListener('input', (event) => renderIconGrid(event.target.value));
   $('icon-picker-close').addEventListener('click', closeIconPicker);
   document.querySelectorAll('[data-icon-close]').forEach((node) => node.addEventListener('click', closeIconPicker));
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !$('icon-picker').hidden) closeIconPicker(); });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (!$('icon-picker').hidden) closeIconPicker();
+    else if (!$('rename-modal').hidden) closeRenameModal();
+  });
 
   const tabs = Array.from(document.querySelectorAll('[data-admin-tab]'));
   tabs.forEach((button) => button.addEventListener('click', () => activateAdminTab(button.dataset.adminTab)));
@@ -1078,26 +1216,25 @@ async function boot() {
   bindEvents();
   $('config-state').textContent = OAUTH_ENABLED ? 'GitHub 登录已配置' : 'GitHub 登录未配置';
   if (!OAUTH_ENABLED) {
-    $('login-view').hidden = true;
+    $('dashboard').hidden = true;
     $('config-warning').hidden = false;
     $('config-warning').textContent = '后台登录尚未完成配置：还需要 Gallery 专用 GitHub OAuth App 的 Client ID 与 Client Secret。请按 cloudflare-worker/gallery-oauth/README.md 完成一次性设置后重新发布。';
     return;
   }
-  try { await handleOAuthCallback(); } catch (error) { clearStoredAuth(); showBanner(errorMessage(error), 'error'); }
+
+  // 不再提供独立登录页：未登录访问 /admin/ 或点击 Footer 的 Login 都直接进入 GitHub 授权。
+  let callbackError = null;
+  try { await handleOAuthCallback(); }
+  catch (error) { clearStoredAuth(); callbackError = error; showBanner(errorMessage(error), 'error'); }
   if (!state.token) restoreAuth();
   if (!state.token) {
-    $('login-view').hidden = false;
-    // 从 Footer 第二行 Login（/admin/?login=1）进入：直接发起 GitHub OAuth，与 HomePage 一致
-    const entryParams = new URLSearchParams(window.location.search);
-    if (entryParams.get('login') === '1') {
-      entryParams.delete('login');
-      const query = entryParams.toString();
-      window.history.replaceState({}, document.title, window.location.pathname + (query ? `?${query}` : '') + window.location.hash);
-      $('login-progress').textContent = '正在前往 GitHub 授权…';
-      loginWithGitHub();
-    }
+    if (callbackError) return; // 回调 / 白名单失败时显示错误，避免自动重试造成循环
+    $('dashboard').hidden = true;
+    showBanner('正在前往 GitHub 授权…', 'info');
+    loginWithGitHub();
     return;
   }
+
   try {
     let token = await getValidToken();
     let user;
@@ -1110,7 +1247,7 @@ async function boot() {
     if (!OAUTH.adminUsers.includes(user.login.toLowerCase())) { logout(`当前 GitHub 账号 @${user.login} 不是本站管理员`); return; }
     state.user = user; persistAuth(); renderUserArea();
     const scopeWarning = checkWriteScope();
-    $('login-view').hidden = true; $('dashboard').hidden = false;
+    $('dashboard').hidden = false;
     setBusy(true);
     try {
       await loadFooterIcons();
@@ -1123,7 +1260,7 @@ async function boot() {
   } catch (error) {
     console.warn(error);
     if (error instanceof GitHubApiError && error.status === 401) logout('GitHub 登录已过期，请重新登录');
-    else { $('login-view').hidden = false; showBanner(`读取登录状态失败：${errorMessage(error)}`, 'warn'); }
+    else { $('dashboard').hidden = true; showBanner(`读取登录状态失败：${errorMessage(error)}`, 'warn'); }
   }
 }
 

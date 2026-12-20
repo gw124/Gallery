@@ -17,6 +17,7 @@ export const MAX_VIDEO_BYTES = 95 * 1024 * 1024;
 export const MAX_BATCH_FILES = 20;
 export const MAX_BATCH_BYTES = 200 * 1024 * 1024;
 export const MAX_PAGE_FILES = 150; // 一次后台操作建议的批量删除上限
+export const MAX_RENAME_FILES = 1000; // 重命名相册时一次最多移动的文件数（只改树引用，不重新上传内容）
 
 export class GitHubApiError extends Error {
   constructor(message, { status = 0, method = '', path = '', details = null } = {}) {
@@ -124,6 +125,59 @@ export function uniqueMediaPath(album, filename, existingPaths) {
     if (!lower.has(path.toLowerCase())) return { path, name: candidate };
   }
   throw new Error(`无法为 ${filename} 生成不重复的文件名`);
+}
+
+/**
+ * 规划单个媒体文件的重命名（纯函数，不修改任何内容）。
+ * 只能修改文件名主体，扩展名必须保持不变，且不能覆盖同相册已有文件。
+ */
+export function planMediaRename(album, oldName, input, existingPaths = []) {
+  const oldKind = mediaKind(oldName);
+  if (!oldKind) throw new Error(`不支持的媒体文件：${oldName}`);
+  const raw = String(input ?? '').trim();
+  if (raw.includes('/') || raw.includes('\\')) throw new Error('新文件名不能包含路径分隔符');
+  let newName;
+  try { newName = sanitizeFileName(raw); }
+  catch (error) {
+    if (!extensionOf(raw)) throw new Error(`重命名需保留原扩展名 ${extensionOf(oldName)}`);
+    throw error;
+  }
+  if (extensionOf(newName) !== extensionOf(oldName)) throw new Error(`重命名只能修改文件名，扩展名需保持 ${extensionOf(oldName)}`);
+  const from = `${album}/${oldName}`;
+  const to = `${album}/${newName}`;
+  if (to === from) throw new Error('新文件名与原文件名相同');
+  const lower = to.toLowerCase();
+  for (const path of existingPaths) {
+    if (path !== from && String(path).toLowerCase() === lower) throw new Error(`相册中已存在同名文件：${newName}`);
+  }
+  return { from, to, newName, album };
+}
+
+/**
+ * 规划整个相册重命名：沿用所有已有 blob SHA，把旧相册目录下全部文件移动到新目录。
+ * entries 为 GitHub git/trees?recursive=1 返回的文件树；目标名称不得与任何顶层文件/目录冲突。
+ */
+export function planAlbumRename(currentName, input, entries = []) {
+  const raw = String(input ?? '').trim();
+  if (raw.includes('/') || raw.includes('\\')) throw new Error('新相册名不能包含路径分隔符');
+  const newName = sanitizeAlbumName(raw);
+  if (newName === currentName) throw new Error('新相册名与原相册名相同');
+  const lower = newName.toLowerCase();
+  const taken = (entries || []).some((entry) => {
+    const path = String(entry?.path || '');
+    const top = path.split('/')[0];
+    return top && top.toLowerCase() === lower && top !== currentName;
+  });
+  if (taken) throw new Error(`目标相册名已存在或被保留：${newName}`);
+  const prefix = `${currentName}/`;
+  const renames = [];
+  for (const entry of entries || []) {
+    if (entry?.type !== 'blob' || typeof entry.path !== 'string' || !entry.path.startsWith(prefix) || typeof entry.sha !== 'string') continue;
+    renames.push({ from: entry.path, to: `${newName}/${entry.path.slice(prefix.length)}`, sha: entry.sha });
+  }
+  if (!renames.length) throw new Error(`相册 ${currentName} 中没有可重命名的文件`);
+  if (renames.length > MAX_RENAME_FILES) throw new Error(`单个相册文件数超过 ${MAX_RENAME_FILES}，暂不支持整体重命名`);
+  return { from: currentName, to: newName, newName, renames };
 }
 
 export function bytesToBase64(bytes) {
@@ -266,15 +320,21 @@ export function parseGalleryConfig(text) {
 }
 
 /**
- * 通过 Git Data API 一次提交多个新增/删除文件（视频等大文件也支持），不覆盖并发提交。
- * files: [{ path, base64 }]; deletions: [path]。
+ * 通过 Git Data API 一次提交多个新增、删除、重命名文件（视频等大文件也支持），不覆盖并发提交。
+ * files: [{ path, base64 }]; deletions: [path]; renames: [{ from, to, sha }]（已有 blob 的 SHA）。
  */
 export async function publishCommit({
-  token, owner, repo, branch, message, files = [], deletions = [], fetchImpl, onProgress = () => {},
+  token, owner, repo, branch, message, files = [], deletions = [], renames = [], fetchImpl, onProgress = () => {},
 }) {
   const opts = { fetchImpl };
-  if (!files.length && !deletions.length) throw new Error('没有需要发布的内容');
+  if (!files.length && !deletions.length && !renames.length) throw new Error('没有需要发布的内容');
   if (files.length > MAX_BATCH_FILES + 1) throw new Error(`单次最多发布 ${MAX_BATCH_FILES} 个媒体文件`);
+  if (renames.length > MAX_RENAME_FILES) throw new Error(`单次最多重命名 ${MAX_RENAME_FILES} 个文件`);
+  for (const rename of renames) {
+    if (!rename || typeof rename.from !== 'string' || !rename.from || typeof rename.to !== 'string' || !rename.to || rename.from === rename.to || typeof rename.sha !== 'string' || !rename.sha) {
+      throw new Error('重命名信息无效');
+    }
+  }
 
   for (let attempt = 1; attempt <= 4; attempt++) {
     const snapshot = await getBranchSnapshot(token, owner, repo, branch, opts);
@@ -289,6 +349,11 @@ export async function publishCommit({
       entries.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
     }
     for (const path of deletions) entries.push({ path, mode: '100644', type: 'blob', sha: null });
+    for (const rename of renames) {
+      // Git 树同一提交内：新路径引用原 blob SHA（不下载/不上传大文件），旧路径置 null 删除
+      entries.push({ path: rename.to, mode: '100644', type: 'blob', sha: rename.sha });
+      entries.push({ path: rename.from, mode: '100644', type: 'blob', sha: null });
+    }
 
     onProgress({ stage: 'tree', text: '生成新的目录树与提交…' });
     const tree = await githubRequest(token, 'POST', `/repos/${owner}/${repo}/git/trees`, {

@@ -8,9 +8,9 @@ import {
   validateStartDate,
   validateStartYear,
   validateCover,
-  ALBUM_SORT_OPTIONS,
-  validateAlbumSort,
   validateAlbumOrder,
+  replacePathReference,
+  migrateRenamedPaths,
 } from '../../admin/lib/settings.mjs';
 
 function sampleConfig() {
@@ -38,8 +38,8 @@ test('读取现有配置为表单并保留带空格的合法远程封面', () =>
   assert.equal(form.title, 'Image Gallery');
   assert.equal(form.startDate, '2025-10-01');
   assert.equal(form.startYear, '');
-  assert.equal(form.albumSort, 'default');
   assert.deepEqual(form.albumOrder, []);
+  assert.equal('albumSort' in form, false);
   assert.equal('titleFont' in form, false);
   assert.deepEqual(form.fonts.header, { fontA: 'Noto Sans SC', fontB: 'Orbitron' });
   assert.equal(coverForAlbum(sampleConfig(), 'Animation'), 'https://image.gw124.com/Vertical Background/fd785455.jpeg');
@@ -124,28 +124,61 @@ test('序列化输出为可重新读取的格式化 JSON 并以换行结尾', ()
   assert.deepEqual(formFromConfig(JSON.parse(text)).title, 'Wen Gallery');
 });
 
-test('相册排序方案：六种模式可选、默认回退、自定义顺序规范化与非法值拒绝', () => {
-  assert.deepEqual(ALBUM_SORT_OPTIONS.map((item) => item.value), ['default', 'name-asc', 'name-desc', 'count-desc', 'count-asc', 'custom']);
-  assert.equal(validateAlbumSort(' name-desc '), 'name-desc');
-  for (const bad of ['', 'random', null, 123]) assert.throws(() => validateAlbumSort(bad), /相册排序方案无效/);
+test('相册手动排序：album-order 规范化、旧方案字段清理、读取与保存', () => {
   assert.deepEqual(validateAlbumOrder(['  Video  ', 'Animation', 'Video', '03-精选']), ['Video', 'Animation', '03-精选']);
   assert.deepEqual(validateAlbumOrder(undefined), []);
   for (const bad of ['Video', ['../secret'], ['a/b'], ['.hidden'], [123], [''], Array.from({ length: 501 }, (_, i) => `A${i}`)]) {
-    assert.throws(() => validateAlbumOrder(bad), Error, String(bad).slice(0, 30));
+    assert.throws(() => validateAlbumOrder(bad), /手动相册顺序/, String(bad).slice(0, 30));
   }
-  // 配置里的非法排序值 / 非法顺序读取时安全回退，不让旧配置阻断后台
-  const old = formFromConfig({ title: 'T', 'album-sort': 'made-up', 'album-order': ['../bad'] });
-  assert.equal(old.albumSort, 'default');
-  assert.deepEqual(old.albumOrder, []);
-  const custom = applyGallerySettings(sampleConfig(), validForm({ albumSort: 'custom', albumOrder: [' Video ', 'Animation', 'Video'] }));
-  assert.equal(custom['album-sort'], 'custom');
-  assert.deepEqual(custom['album-order'], ['Video', 'Animation']);
-  assert.equal(applyGallerySettings(sampleConfig(), validForm({ albumSort: 'count-desc', albumOrder: [] }))['album-order'], undefined);
-  assert.throws(() => applyGallerySettings(sampleConfig(), validForm({ albumSort: 'bad' })), /相册排序方案无效/);
-  assert.throws(() => applyGallerySettings(sampleConfig(), validForm({ albumSort: 'custom', albumOrder: ['bad/name'] })), /无效相册名/);
-  // 纯读取/保存旧表单（不提交排序字段）保持原配置不动
-  const original = { ...sampleConfig(), 'album-sort': 'name-asc', 'album-order': ['B', 'A'] };
-  const untouched = applyGallerySettings(original, validForm());
-  assert.equal(untouched['album-sort'], 'name-asc');
+  // 读取：保留手动顺序；旧的 album-sort 方案字段不再进入表单
+  const loaded = formFromConfig({ title: 'T', 'album-sort': 'name-asc', 'album-order': ['Video', 'Animation', 'Video'] });
+  assert.equal('albumSort' in loaded, false);
+  assert.deepEqual(loaded.albumOrder, ['Video', 'Animation']);
+  assert.deepEqual(formFromConfig({ 'album-order': ['../bad'] }).albumOrder, []);
+  // 保存：只写 album-order，旧 album-sort 清理
+  const original = { ...sampleConfig(), 'album-sort': 'default' };
+  const saved = applyGallerySettings(original, validForm({ albumOrder: [' Video ', 'Animation', 'Video'] }));
+  assert.deepEqual(saved['album-order'], ['Video', 'Animation']);
+  assert.equal('album-sort' in saved, false);
+  assert.equal('album-order' in applyGallerySettings(original, validForm({ albumOrder: [] })), false);
+  assert.throws(() => applyGallerySettings(original, validForm({ albumOrder: ['bad/name'] })), /无效相册名/);
+  // 纯修改其他设置时，保留已有手动顺序
+  const untouched = applyGallerySettings({ ...original, 'album-order': ['B', 'A'] }, validForm());
   assert.deepEqual(untouched['album-order'], ['B', 'A']);
+  assert.equal('album-sort' in untouched, false);
+});
+
+test('重命名迁移配置：相册键、封面引用（原始/编码路径）、手动排序、媒体文件引用', () => {
+  assert.equal(replacePathReference('./Animation/a.png', 'Animation', '精选 动画'), './精选 动画/a.png');
+  const original = {
+    title: 'T', 'album-order': ['Animation', 'Avatar', 'Animation'],
+    galleries: {
+      Animation: { cover: './Animation/cover.jpg', note: 'keep' },
+      Avatar: { cover: 'https://image.gw124.com/Vertical%20Background/e95e.jpg' },
+      Other: { cover: 'https://image.gw124.com/Animation/cover.jpg' },
+      Similar: { cover: './Animation2/cover.jpg' },
+    },
+  };
+  const renamed = migrateRenamedPaths(original, 'Animation', '精选 动画');
+  assert.deepEqual(renamed['album-order'], ['精选 动画', 'Avatar']);
+  assert.deepEqual(renamed.galleries['精选 动画'], { cover: './精选 动画/cover.jpg', note: 'keep' });
+  assert.equal('Animation' in renamed.galleries, false);
+  assert.equal(renamed.galleries.Other.cover, 'https://image.gw124.com/精选 动画/cover.jpg');
+  assert.equal(renamed.galleries.Similar.cover, './Animation2/cover.jpg');
+  assert.equal(renamed.galleries.Avatar.cover, 'https://image.gw124.com/Vertical%20Background/e95e.jpg');
+  // percent-encoded URL 中的旧相册路径也同步迁移
+  const encoded = migrateRenamedPaths(original, 'Vertical Background', '我的 壁纸');
+  assert.equal(encoded.galleries.Avatar.cover, `https://image.gw124.com/${encodeURIComponent('我的 壁纸')}/e95e.jpg`);
+  // 重命名单个媒体文件：只更新引用该完整路径的封面，其余字段保持
+  const media = migrateRenamedPaths({
+    'album-order': ['A', 'B'],
+    galleries: { A: { cover: './A/old.png' }, B: { cover: 'https://cdn.example.com/A/old.png?x=1' }, C: { cover: './A/old.png.bak' } },
+  }, 'A/old.png', 'A/new.png');
+  assert.equal(media.galleries.A.cover, './A/new.png');
+  assert.equal(media.galleries.B.cover, 'https://cdn.example.com/A/new.png?x=1');
+  assert.equal(media.galleries.C.cover, './A/old.png.bak');
+  assert.deepEqual(media['album-order'], ['A', 'B']);
+  // 原对象不被修改
+  assert.equal(original.galleries.Animation.cover, './Animation/cover.jpg');
+  assert.deepEqual(original['album-order'], ['Animation', 'Avatar', 'Animation']);
 });

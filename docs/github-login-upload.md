@@ -1,6 +1,6 @@
 # 站内后台：GitHub 登录上传图片/视频并发布（已实现）
 
-入口：前台 Footer 第二行的 `Login`（`/admin/?login=1`，直接发起 GitHub OAuth；登录后该位置变为 `Settings` 与 `Exit`），也可直接打开 `https://image.gw124.com/admin/`。管理员在**画廊自己的网页**登录、选相册、拖拽图片/视频、修改设置、删除媒体、点击发布；不需要打开 GitHub 网页、不需要 PicList 或手动 commit。登录方案参考同作者的 [HomePage](https://github.com/GWen124/HomePage)。
+入口：前台 Footer 第二行的 `Login`（`/admin/?login=1`，直接发起 GitHub OAuth；登录后该位置变为 `Settings` 与 `Exit`），也可直接打开 `https://image.gw124.com/admin/`——未登录时会自动跳转 GitHub 授权，不再显示独立登录落地页。管理员在**画廊自己的网页**授权、选相册、拖拽图片/视频、修改设置、重命名、删除媒体、点击发布；不需要打开 GitHub 网页、不需要 PicList 或手动 commit。登录方案参考同作者的 [HomePage](https://github.com/GWen124/HomePage)。
 
 > 当前上线状态：后台静态页、OAuth Worker、发布链代码已完成并部署到 `main`。当前活跃 Worker 是 `https://githb-gallery.gwen.workers.dev`（已配置 GitHub OAuth 凭据；迁移前仅允许 `image.gw124.top` 并登记 `.top` 回调）。正式域名切到 `image.gw124.com` 时需同步修改 Worker `ALLOWED_ORIGINS`、OAuth App 回调地址、仓库 Variable `GALLERY_ADMIN_REDIRECT_URI` 与 `GALLERY_ADMIN_CLIENT_ID`，再重新发布生产站点。步骤见 [cloudflare-worker/gallery-oauth/README.md](../cloudflare-worker/gallery-oauth/README.md)。
 
@@ -101,6 +101,13 @@ Worker 源码：`cloudflare-worker/gallery-oauth/index.js`（与 HomePage 同样
 - GitHub Pages 建议站点 ≤1GB、月带宽约 100GB（软限制）；单文件 GitHub 硬上限 100MB。GitHub API 有限流（认证后 5000 次/小时）。
 - 若上传量大，建议把原图/视频放 Cloudflare R2 等对象存储 + CDN，后台经 Worker 上传；Git 只保存压缩后的展示图或元数据。当前实现已按 Git Data API/blob 支持大文件，但并未改变 Git 仓库容量本质。
 - 需要真正私密（不公开）的媒体时应使用私有仓库或私有对象存储；当前 相册保存在公开内容分支（本仓库为 `main`），不是隐私存储。
+
+## 6.1 内容管理：全选、重命名与删除
+
+- 内容管理标签页一次显示全部相册；「全选全部媒体」可跨相册勾选/取消全部媒体，部分选中时显示半选状态和 `已选 N / 总数 项`，删除按钮同步更新数量。
+- 每个相册右侧「重命名相册」与每个媒体右侧「重命名」通过一个 Git Data API 提交完成：相册改名使用已有 blob SHA 在同一棵树中把旧目录全部文件移到新目录并删除旧路径，不重新上传媒体；同时迁移 `config.json` 的 galleries 键、引用旧路径的封面 URL（含 percent-encoded 写法）和 `album-order`。
+- 单个媒体改名只允许修改文件名主体并保留扩展名，拒绝覆盖同相册已有文件、路径穿越和不支持格式；引用该完整路径的封面同步迁移。
+- 相册旧页面链接在改名后会失效；所有重命名与删除都会写入 Git 历史并自动触发部署。
 
 ## 7. 测试
 

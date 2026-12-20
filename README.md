@@ -17,7 +17,7 @@
 
 - **相册自动发现**：输入目录下的顶层文件夹就是一个相册，图片与视频可混合展示。
 - **相册序号排序**：`01-精选`、`02-最新` 可按序号置顶，页面只显示 `精选`、`最新`。
-- **相册排序方案（后台可选）**：默认「数字序号优先」；也可按相册名称 A→Z / Z→A、媒体数量多→少 / 少→多；或选择「自定义顺序」在后台用 ↑ / ↓ 手动调整全部相册。方案保存到 `config.json` 的 `album-sort`，手动顺序保存到 `album-order`，构建时统一决定首页、相册导航与后台下拉列表顺序。
+- **相册手动排序（后台）**：在「站点设置 → 相册排序」直接看到全部相册，用 ↑ / ↓ 手动调整，从上到下就是首页、相册导航中的展示顺序。手动顺序保存到 `config.json` 的 `album-order`；未配置时回退默认「数字序号优先 + 名称升序」。新增但未排入的相册按默认规则排最后，已删除相册自动忽略。
 - **一屏一页 · 每页固定 6 个相册（全视口 App Shell）**：`html/body` 固定为一个视口（`100dvh`，`overflow:hidden`），页眉、内容区、分页与两行 Footer 始终同时可见，不再整页上下滚动。列表每页固定 **6 项**：桌面宽度 ≥1000px 为 **3 列 × 2 行**，平板/手机为 **2 列 × 3 行**，内容区最大宽度 1320px、卡片更大，缩略图和文字随卡片等比缩放；不足 6 项时保持同样的卡片尺寸，不拉伸。窗口缩放或旋转时自动重算列数并保留当前首个可见项；页码很多时显示首尾 + 当前页附近窗口和省略号。相册详情/媒体详情的图片视频也按剩余视口等比缩放，复制按钮、详情与 Footer 同一屏可见。**没有 JS 时**自动降级为原来的普通纵向滚动、完整列表，不会裁切内容；分页信息由 JS 按真实数据生成，无硬编码假数据。
 - **缩略图**：构建时用 Pillow 为栅格图片生成最长边 800px 的 WebP 预览，列表页不再直接加载 8K 原图；详情页仍展示原图。
 - **自定义封面**：每个相册可配置远程 URL 或相对输出目录的本地封面。
@@ -135,8 +135,7 @@ Gallery/
 | `footer-link` | string | 页脚链接；仅允许 `http(s)`、`mailto` 或无协议相对地址，其余回退 `#` | `#` |
 | `start-date` | string / 数字 | 版权起始日期，支持 `YYYY-MM-DD`、`YYYY/MM/DD`、`YYYY.MM.DD`、`YYYY` | 空（仅当前年份） |
 | `start-year` | 数字 / 数字字符串 | 版权起始年份；`start-date` 有效时优先使用它 | 空 |
-| `album-sort` | string | 相册排序方案：`default` 数字序号优先、`name-asc` 名称升序、`name-desc` 名称降序、`count-desc` 媒体多优先、`count-asc` 媒体少优先、`custom` 使用下方自定义顺序；非法值告警并回退 `default` | `default` |
-| `album-order` | string[] | `custom` 模式下的相册文件夹名顺序（如 `["Video","Animation","01-精选"]`）；列出的按顺序排前，未列出的新相册按默认规则排最后；忽略非法/重复项 | `[]` |
+| `album-order` | string[] | 手动相册顺序，元素为相册文件夹名（如 `["Video","Animation","01-精选"]`）；列出的按数组顺序排前，未列出的新相册按默认规则排最后；忽略非法/重复项。旧试验性 `album-sort` 字段已废弃并在后台保存时清理 | `[]`（回退默认顺序） |
 | `fonts` | object | 新版在线字体四区域设置：`header` / `cards` / `global` / `footer`，每项 `{fontA, fontB}`；始终使用 `fontB` 英文/数字优先 + `fontA` 中文/主字体 + 系统中文字体回退。旧 `useDedicated` 与 `title-font/footer-font/global-font` 已废弃并被忽略 | 四区域均为 Noto Sans SC + Orbitron |
 | `galleries` | object | 相册封面配置，键为完整文件夹名 | `{}` |
 | `footer-social` | object | HomePage 风格页脚第二行：`{"secondLineEnabled": true, "links": [{"name","url","icon","enabled"}]}`，最多 50 条；未设置时使用内置默认社交链接，`links: []` 则不显示公开链接 | 默认启用 + HomePage 四个社交链接 |
@@ -220,17 +219,17 @@ python build_gallery.py
 
 ## 🔐 站内管理后台：GitHub 登录、上传图片/视频并发布
 
-后台代码已经实现。日常入口是前台 Footer 第二行的 `Login`（`/admin/?login=1`，自动发起 GitHub OAuth；登录后同一位置变为 `Settings` / `Exit`），也可以直接访问 `https://image.gw124.com/admin/`（本地构建为 `http://localhost:8000/admin/`）再点登录按钮。方案参考同作者的 [HomePage](https://github.com/GWen124/HomePage)：Cloudflare Worker 只负责 OAuth 换票、管理员白名单与续期，浏览器用管理员自己的 GitHub token 调 Git Data API；不引入 Vue/打包步骤，后台是原生 ES Modules 静态页面。
+后台代码已经实现。日常入口是前台 Footer 第二行的 `Login`（`/admin/?login=1`，自动发起 GitHub OAuth；登录后同一位置变为 `Settings` / `Exit`），也可以直接访问 `https://image.gw124.com/admin/`（本地构建为 `http://localhost:8000/admin/`），未登录时会自动跳转 GitHub 授权，不再显示单独的登录落地页。方案参考同作者的 [HomePage](https://github.com/GWen124/HomePage)：Cloudflare Worker 只负责 OAuth 换票、管理员白名单与续期，浏览器用管理员自己的 GitHub token 调 Git Data API；不引入 Vue/打包步骤，后台是原生 ES Modules 静态页面。
 
 ### 功能
 
-- **GitHub 管理员登录**：从 Footer 第二行 `Login` 进入（或直接打开 `/admin/` 点登录）→ GitHub OAuth App → Cloudflare Worker `/callback` 用服务端 Client Secret 换 token → Worker 校验 `ADMIN_USERS` 白名单 → 回到 `/admin/` 后台。支持 refresh token 续期、退出清除本地登录；前端还会核对管理员用户名。已登录时前台 Footer 第二行显示 `Settings` 与 `Exit`，退出后恢复 `Login`；跨标签页通过 storage 事件同步。
+- **GitHub 管理员登录**：从 Footer 第二行 `Login` 进入（直接打开 `/admin/` 也会自动开始授权，没有独立登录页）→ GitHub OAuth App → Cloudflare Worker `/callback` 用服务端 Client Secret 换 token → Worker 校验 `ADMIN_USERS` 白名单 → 回到 `/admin/` 后台。支持 refresh token 续期、退出清除本地登录；前端还会核对管理员用户名。已登录时前台 Footer 第二行显示 `Settings` 与 `Exit`，退出后恢复 `Login`；跨标签页通过 storage 事件同步。
 - **上传图片 / 视频**：选已有相册或新建相册，点击或拖拽多个文件，点击「上传并发布」。后台把原文件通过 Git Data API 创建 blob → tree → commit → 更新内容分支引用，一次提交多个文件；同名自动追加 `-2`、`-3`，不会覆盖已有文件。视频/大图同样走 blob API（普通 Contents API 单文件限制更小）。
 - **发布状态**：提交后页面轮询该提交触发的 Actions run，显示排队、构建部署中、已上线或失败；push 后自动触发 `main` 的发布流，通常 1–2 分钟。
-- **画廊自定义设置**：编辑内容分支根目录 `config.json` 的网站标题、页脚名称/链接、版权起始年份、相册排序方案（支持六种方案与自定义上下移动）、四个区域的在线字体、每个相册的封面 URL / 相对路径，保存为一次提交并自动发布；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期；旧字体字段保存时自动清理。
+- **画廊自定义设置**：编辑内容分支根目录 `config.json` 的网站标题、页脚名称/链接、版权起始年份、相册手动顺序（↑ / ↓ 调整）、四个区域的在线字体、每个相册的封面 URL / 相对路径，保存为一次提交并自动发布；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期；旧字体字段保存时自动清理。
 - **Footer 第二行设置（参考 HomePage）**：后台可开关第二行公开链接；每条可改名称、URL、xicon 图标（224 个图标弹窗，可按 `github`、`邮箱`、`音乐`、`rocket` 等中英文搜索），可显示/隐藏、上移/下移、删除、添加（最多 50 条），草稿操作与 HomePage 的 Footer 设置一致。保存后写入 `config.json` 的 `footer-social`，前台所有页面页脚同步更新。
 - **字体设置（参考 HomePage）**：后台四个字体区域卡片（网站主标题 / 相册卡片 / 全局正文 / 页脚）全部使用新版在线/自定义字体，每区有中文预设下拉、英文数字预设下拉、两个自定义输入框和即时预览；没有旧式专用字体开关或后备字段。默认 Noto Sans SC + Orbitron，可选预设或输入字体名/Google CSS/字体文件直链；后台会即时加载预设/直链到当前浏览器预览。保存写入 `config.json` 的 `fonts`（仅 `fontA`、`fontB`），构建时输出静态字体栈和所需资源。
-- **媒体管理**：按相册展开已有文件，勾选后删除并发布；只允许删除相册目录下的受支持媒体。
+- **媒体管理**：按相册展开已有文件，支持「全选全部媒体」、跨相册批量勾选删除；支持重命名整个相册或单个媒体文件。相册重命名通过 Git 树在同一提交内移动全部已有 blob（不重新上传大文件），并同步迁移 `config.json` 的相册键、封面路径与手动排序；媒体重命名保留原扩展名，引用它的封面也会同步更新，统一自动发布。
 - **配额与边界**：单图 ≤ 50MB、单视频 ≤ 95MB、每批 ≤ 20 个文件且合计 ≤ 200MB；仅接受生成器支持的媒体扩展名，清理文件名/相册名中的路径分隔符、隐藏目录、保留名。原图仍进入公开 Git 历史，大视频长期建议对象存储。
 
 ### 一次性配置（必须完成才能登录）
@@ -238,7 +237,7 @@ python build_gallery.py
 1. 按 [`cloudflare-worker/gallery-oauth/README.md`](cloudflare-worker/gallery-oauth/README.md) 创建一个 **Gallery 专用 GitHub OAuth App**：Homepage URL `https://image.gw124.com/`，Authorization callback URL `https://image.gw124.com/admin/`。记下 Client ID，生成 Client Secret（只存 Cloudflare）。
 2. 部署 Worker：`cloudflare-worker/gallery-oauth` 下的 `index.js` / `wrangler.toml` 已就绪；`GITHUB_CLIENT_SECRET` 用 `wrangler secret put ...`，普通变量 `GITHUB_CLIENT_ID`、`ALLOWED_ORIGINS=https://image.gw124.com,http://localhost:8000`、`ADMIN_USERS=GWen124`。当前活跃 Worker 为 `https://githb-gallery.gwen.workers.dev`（`/health` 正常，已配置 GitHub OAuth 凭据）；切换正式域名后，它的 `ALLOWED_ORIGINS` 必须包含 `https://image.gw124.com`，对应 GitHub OAuth App 的回调地址也必须改为 `https://image.gw124.com/admin/`。
 3. 在 Gallery 仓库 **Settings → Secrets and variables → Actions → Variables** 配置公开值：`GALLERY_ADMIN_CLIENT_ID`（Gallery OAuth App 的 Client ID）、`GALLERY_ADMIN_WORKER_URL=https://githb-gallery.gwen.workers.dev`、`GALLERY_ADMIN_REDIRECT_URI=https://image.gw124.com/admin/`、`GALLERY_ADMIN_USERS=GWen124,SuiYue124,9708281,gw124`、`GALLERY_CONTENT_BRANCH=main`。其中 `GALLERY_ADMIN_WORKER_URL`、`GALLERY_ADMIN_REDIRECT_URI=https://image.gw124.com/admin/`、`GALLERY_ADMIN_USERS`、`GALLERY_CONTENT_BRANCH` 已设置；还需补上公开的 `GALLERY_ADMIN_CLIENT_ID`（与 Worker 的 `GITHUB_CLIENT_ID` 配对），并确认 Worker 的 `ALLOWED_ORIGINS` 与 OAuth App 回调均已切到 `.com`。
-4. 向 `main` 推一次提交，或在 Actions 页手动运行 **Gallery checks and GitHub Pages deploy**。构建把公开配置注入 `admin/config.js`，登录按钮即可用。
+4. 向 `main` 推一次提交，或在 Actions 页手动运行 **Gallery checks and GitHub Pages deploy**。构建把公开配置注入 `admin/config.js`，Footer 的 `Login` 即可用。
 
 > 安全：OAuth scope 为 `public_repo read:user`，允许该管理员 token 读写其账号下所有公开仓库；token 按 HomePage 同款模式存于管理员浏览器 `localStorage`（键 `gallery_admin_github_auth_v1`），退出时清除。Worker 不保存媒体、不持有写入 token。不要引入不可信第三方脚本，不要在不可信设备登录。OAuth 首次会短暂跳转 GitHub 授权页同意一次，回到画廊后台后上传/设置/发布全部在站内完成，无需到 GitHub 做任何文件操作。
 > Fork 用户需配置自己的 OAuth App / Worker / Variables；未配置时后台自动禁用，不影响前台。旧的 PicList/PAT 手动上传仍可作为后备，提交到内容分支即可。更详细架构与容量边界见 [docs/github-login-upload.md](docs/github-login-upload.md)。
@@ -248,7 +247,7 @@ python build_gallery.py
 ```bash
 python build_gallery.py                    # 构建（本地默认后台未启用；可用环境变量配置公开 OAuth 参数）
 python -m unittest discover -s tests -v    # 29 个 Python 回归测试
-node --test tests/admin/*.test.mjs         # 28 个后台 JS 单元测试（Git Data API / 设置 / Footer / 字体 / 图标库）
+node --test tests/admin/*.test.mjs         # 33 个后台 JS 单元测试（Git Data API / 重命名 / 手动排序 / 设置 / Footer / 字体）
 node --check themes/simple/enhancements.js # 可选：校验前台脚本语法
 node --check admin/admin.mjs               # 可选：校验后台脚本语法
 ```
@@ -258,7 +257,7 @@ node --check admin/admin.mjs               # 可选：校验后台脚本语法
 - 站内后台：`admin/index.html`、`admin/admin.mjs`、`admin/lib/github.mjs`（Git Data API / 媒体路径）、`admin/lib/settings.mjs`（自定义设置校验）、`admin/lib/footer-settings.mjs`（Footer 链接校验 / 默认值 / 图标搜索）、`admin/lib/font-settings.mjs`（HomePage 同源字体预设/校验/字体栈/预览加载）；`admin/config.js` 只由构建生成，不在源码里保存真实配置。
 - 页脚图标：`assets/icons/footer-icons.json`（HomePage 同源 @vicons/fa 224 个图标 + 220 组中文别名，CC BY 4.0；生成器内联到前台 HTML，后台弹窗读取同一份 JSON）。
 - OAuth Worker：`cloudflare-worker/gallery-oauth/index.js`、`wrangler.toml`、`README.md`
-- 测试：`tests/test_build_gallery.py`（版权年份、转义与 URL 编码、碰撞、空画廊、缩略图、失败传播、输出目录保护、分页标记、后台配置注入、HomePage 风格 Footer、在线默认字体/预设链接/自定义字体文件 @font-face/注入防护/废弃旧字体字段清理/每页6项一屏分页等）；`tests/admin/*.test.mjs`（媒体类型/大小、路径清理、Git Data API 提交与重试、设置校验、Footer 校验/默认值/排序字段、224 图标库安全检查、字体预设/值校验/字体栈/FNV 命名/保存合并等）。
+- 测试：`tests/test_build_gallery.py`（版权年份、转义与 URL 编码、碰撞、空画廊、缩略图、失败传播、输出目录保护、分页标记、后台配置注入、HomePage 风格 Footer、在线默认字体/预设链接/自定义字体文件 @font-face/注入防护/废弃旧字体字段清理/相册手动排序/每页6项一屏分页等）；`tests/admin/*.test.mjs`（媒体类型/大小、路径清理、Git Data API 提交与重试、设置校验、Footer 校验/默认值/排序字段、224 图标库安全检查、字体预设/值校验/字体栈/FNV 命名/保存合并等）。
 
 ## ❓ 常见问题
 

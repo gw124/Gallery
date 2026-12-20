@@ -204,9 +204,25 @@ class AdminBuildTests(GalleryTestBase):
             self.assertIn(f'data-view="{tab}"', admin_html)
         self.assertIn('id="settings-save-bar"', admin_html)
         self.assertEqual(admin_html.count('role="tabpanel"'), 5)
+        # 独立登录页已取消：/admin/ 未登录时直接前往 GitHub 授权
+        self.assertNotIn('id="login-view"', admin_html)
+        self.assertNotIn('id="login-btn"', admin_html)
+        # 内容管理：全选 + 相册/媒体重命名弹窗；站点设置只有手动排序
+        self.assertIn('id="select-all-media"', admin_html)
+        self.assertIn('id="selection-summary"', admin_html)
+        self.assertIn('id="rename-modal"', admin_html)
+        self.assertIn('id="rename-input"', admin_html)
+        self.assertIn('id="album-order-list"', admin_html)
+        self.assertNotIn('setting-album-sort', admin_html)
         admin_js = (out / 'admin.mjs').read_text(encoding='utf-8')
         self.assertIn("const ADMIN_TAB_NAMES = ['upload', 'site', 'fonts', 'footer', 'content'];", admin_js)
         self.assertIn('function activateAdminTab(name,', admin_js)
+        self.assertIn("showBanner('正在前往 GitHub 授权…', 'info');", admin_js)
+        self.assertNotIn("$('login-btn')", admin_js)
+        self.assertIn('function handleRenameSubmit(event)', admin_js)
+        self.assertIn('planAlbumRename(target.album, input, state.tree)', admin_js)
+        self.assertNotIn('setting-album-sort', admin_js)
+        self.assertNotIn('ALBUM_SORT_HINTS', admin_js)
         self.assertRegex(admin_js, r"from '\./lib/github\.mjs\?v=[0-9a-f]{12}'")
         self.assertRegex(admin_js, r"from '\./lib/font-settings\.mjs\?v=[0-9a-f]{12}'")
         settings_js = (out / 'lib/settings.mjs').read_text(encoding='utf-8')
@@ -711,10 +727,10 @@ class PaginationMarkupTests(GalleryTestBase):
 
 
 
-class AlbumSortTests(GalleryTestBase):
+class ManualAlbumOrderTests(GalleryTestBase):
     def setUp(self):
         super().setUp()
-        # 带序号与不带序号混合，并准备不同的媒体数量用于验证全部排序方案
+        # 带序号与不带序号混合，准备不同的媒体数量
         for name in ('a.png', 'b.png', 'c.png'):
             self.add_image('03-Gamma', name)
         self.add_image('01-Zeta', 'a.png')
@@ -728,36 +744,46 @@ class AlbumSortTests(GalleryTestBase):
         builder = GalleryBuilder(self.write_config(**overrides))
         return [album['name'] for album in builder.scan_gallery()]
 
-    def test_default_and_name_sorts(self):
-        self.assertEqual(self.sorted_names(), ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta'])
-        self.assertEqual(self.sorted_names(**{'album-sort': 'default'}), ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta'])
-        self.assertEqual(self.sorted_names(**{'album-sort': 'name-asc'}), ['02-Alpha', 'beta', 'Delta', '03-Gamma', '01-Zeta'])
-        self.assertEqual(self.sorted_names(**{'album-sort': 'name-desc'}), ['01-Zeta', '03-Gamma', 'Delta', 'beta', '02-Alpha'])
+    def test_without_manual_order_uses_default_numeric_then_name(self):
+        expected = ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta']
+        self.assertEqual(self.sorted_names(), expected)
+        self.assertEqual(self.sorted_names(**{'album-order': []}), expected)
+        # 旧 album-sort 方案字段已被移除，不再影响排序
+        self.assertEqual(self.sorted_names(**{'album-sort': 'name-desc'}), expected)
+        self.assertEqual(self.sorted_names(**{'album-sort': 'count-desc'}), expected)
 
-    def test_count_sorts_are_deterministic_with_default_tiebreak(self):
-        self.assertEqual(self.sorted_names(**{'album-sort': 'count-desc'}), ['03-Gamma', 'Delta', '02-Alpha', '01-Zeta', 'beta'])
-        self.assertEqual(self.sorted_names(**{'album-sort': 'count-asc'}), ['01-Zeta', 'beta', '02-Alpha', '03-Gamma', 'Delta'])
-
-    def test_custom_order_places_listed_first_and_unlisted_by_default_rule(self):
+    def test_manual_order_places_listed_albums_first_in_exact_order(self):
         self.assertEqual(
-            self.sorted_names(**{'album-sort': 'custom', 'album-order': ['beta', '03-Gamma', 'MissingAlbum', 'Delta']}),
+            self.sorted_names(**{'album-order': ['beta', '03-Gamma', 'Delta']}),
             ['beta', '03-Gamma', 'Delta', '01-Zeta', '02-Alpha'],
         )
-        self.assertEqual(self.sorted_names(**{'album-sort': 'custom'}), ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta'])
-
-    def test_invalid_sort_and_order_values_fallback_safely(self):
-        self.assertEqual(self.sorted_names(**{'album-sort': 'no-such-mode', 'album-order': ['beta']}), ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta'])
-        self.assertEqual(self.sorted_names(**{'album-sort': 'custom', 'album-order': 'beta-first'}), ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta'])
         self.assertEqual(
-            self.sorted_names(**{'album-sort': 'custom', 'album-order': ['beta', 123, '../bad', '', 'beta', '03-Gamma']}),
-            ['beta', '03-Gamma', '01-Zeta', '02-Alpha', 'Delta'],
+            self.sorted_names(**{'album-order': ['Video', 'Animation', '03-Gamma', 'Delta', '02-Alpha', 'beta']}),
+            ['03-Gamma', 'Delta', '02-Alpha', 'beta', '01-Zeta'],
         )
 
-    def test_built_index_uses_configured_order(self):
-        self.build(**{'album-sort': 'count-desc'})
+    def test_unknown_duplicate_and_malformed_entries_are_ignored(self):
+        self.assertEqual(
+            self.sorted_names(**{'album-order': ['beta', 'MissingAlbum', 123, '../bad', '', 'beta', '03-Gamma']}),
+            ['beta', '03-Gamma', '01-Zeta', '02-Alpha', 'Delta'],
+        )
+        default = ['01-Zeta', '02-Alpha', '03-Gamma', 'Delta', 'beta']
+        self.assertEqual(self.sorted_names(**{'album-order': 'beta-first'}), default)
+        self.assertEqual(self.sorted_names(**{'album-order': [None, {}, '/absolute']}), default)
+
+    def test_built_index_uses_manual_order_and_ignores_old_sort_mode(self):
+        self.build(**{'album-sort': 'count-desc', 'album-order': ['beta', '03-Gamma', 'Delta']})
         index = (self.root / 'build_output' / 'index.html').read_text(encoding='utf-8')
         titles = re.findall(r'<h3 class="album-title">([^<]+)</h3>', index)
-        self.assertEqual(titles, ['Gamma', 'Delta', 'Alpha', 'Zeta', 'beta'])
+        self.assertEqual(titles, ['beta', 'Gamma', 'Delta', 'Zeta', 'Alpha'])
+
+    def test_manual_order_controls_responsive_pagination_order(self):
+        self.build(**{'album-order': ['Delta', 'beta', '03-Gamma', '02-Alpha', '01-Zeta']})
+        index = (self.root / 'build_output' / 'index.html').read_text(encoding='utf-8')
+        self.assertEqual(re.findall(r'<h3 class="album-title">([^<]+)</h3>', index), ['Delta', 'beta', 'Gamma', 'Alpha', 'Zeta'])
+        # 静态 HTML 仍完整输出，由前端每页显示 6 个；手动顺序决定 DOM 次序
+        self.assertEqual(index.count('<div class="album" data-page="1">'), 5)
+
 
 if __name__ == '__main__':
     unittest.main()
