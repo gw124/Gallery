@@ -227,12 +227,13 @@ python build_gallery.py
 
 - **GitHub 管理员登录**：从 Footer 第二行 `Login` 进入（直接打开 `/admin/` 也会自动开始授权，没有独立登录页）→ GitHub OAuth App → Cloudflare Worker `/callback` 用服务端 Client Secret 换 token → Worker 校验 `ADMIN_USERS` 白名单 → 回到 `/admin/` 后台。支持 refresh token 续期、退出清除本地登录；前端还会核对管理员用户名。已登录时前台 Footer 第二行显示 `Settings` 与 `Exit`，退出后恢复 `Login`；跨标签页通过 storage 事件同步。
 - **顶栏返回首页**：后台顶栏右侧始终有带左箭头的「返回首页」按钮（未登录的配置提示页也可用），点击直接回到画廊首页；已登录时与管理员信息、退出登录并排，移动端自动换行。
-- **上传图片 / 视频**：选已有相册或新建相册，点击或拖拽多个文件，点击「上传并发布」。后台把原文件通过 Git Data API 创建 blob → tree → commit → 更新内容分支引用，一次提交多个文件；同名自动追加 `-2`、`-3`，不会覆盖已有文件。视频/大图同样走 blob API（普通 Contents API 单文件限制更小）。
+- **全站草稿箱（参考 IconsHub）**：上传、相册重命名、媒体重命名/跨相册移动/删除，以及站点、字体、页脚、封面与手动排序设置全部先进入本地草稿，可逐项撤销；草稿约 180ms 防抖后自动暂存到浏览器 IndexedDB（按仓库/分支/登录账号隔离，支持上传 File/Blob，刷新或暂时断网不丢），但不会上云。点击底部「统一保存并发布」一次确认后，才用一个 Git 提交推送全部更改并触发 Actions；成功后清空本机草稿，失败则保留可重试。
+- **上传图片 / 视频**：选已有相册或新建相册，点击或拖拽多个文件，文件先加入上传草稿（单批最多 20 个、合计 ≤ 200MB）。统一发布时后台把原文件通过 Git Data API 创建 blob → tree → commit；同名自动追加 `-2`、`-3`，不会覆盖已有文件。
 - **发布状态**：提交后页面轮询该提交触发的 Actions run，显示排队、构建部署中、已上线或失败；push 后自动触发 `main` 的发布流，通常 1–2 分钟。
-- **画廊自定义设置**：编辑内容分支根目录 `config.json` 的网站标题、页脚名称/链接、网页标签图标（Favicon，带即时预览）、版权起始年份、相册手动顺序（拖拽或 ↑ / ↓ 调整）、四个区域的在线字体、每个相册的封面 URL / 相对路径，保存为一次提交并自动发布；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期；旧字体字段保存时自动清理。
-- **Footer 第二行设置（参考 HomePage）**：后台可开关第二行公开链接；每条可改名称、URL、xicon 图标（224 个图标弹窗，可按 `github`、`邮箱`、`音乐`、`rocket` 等中英文搜索），可显示/隐藏、上移/下移、删除、添加（最多 50 条），草稿操作与 HomePage 的 Footer 设置一致。保存后写入 `config.json` 的 `footer-social`，前台所有页面页脚同步更新。
-- **字体设置（参考 HomePage）**：后台四个字体区域卡片（网站主标题 / 相册卡片 / 全局正文 / 页脚）全部使用新版在线/自定义字体，每区有中文预设下拉、英文数字预设下拉、两个自定义输入框和即时预览；没有旧式专用字体开关或后备字段。默认 Noto Sans SC + Orbitron，可选预设或输入字体名/Google CSS/字体文件直链；后台会即时加载预设/直链到当前浏览器预览。保存写入 `config.json` 的 `fonts`（仅 `fontA`、`fontB`），构建时输出静态字体栈和所需资源。
-- **媒体管理**：按相册展开已有文件，支持「全选全部媒体」、跨相册批量勾选删除；支持重命名整个相册或单个媒体文件。相册重命名通过 Git 树在同一提交内移动全部已有 blob（不重新上传大文件），并同步迁移 `config.json` 的相册键、封面路径与手动排序；媒体重命名保留原扩展名，引用它的封面也会同步更新，统一自动发布。
+- **画廊自定义设置**：编辑内容分支根目录 `config.json` 的网站标题、页脚名称/链接、网页标签图标（Favicon，带即时预览）、版权起始年份、相册手动顺序（拖拽或 ↑ / ↓ 调整）、四个区域的在线字体、每个相册的封面 URL / 相对路径，修改先进入草稿箱，统一发布时写入 `config.json` 并自动构建；`input` / `output` 与未知相册的旧封面保留。带校验：拒绝空标题、危险 URL 协议、CSS 注入字符、非法日期；旧字体字段保存时自动清理。
+- **Footer 第二行设置（参考 HomePage）**：后台可开关第二行公开链接；每条可改名称、URL、xicon 图标（224 个图标弹窗，可按 `github`、`邮箱`、`音乐`、`rocket` 等中英文搜索），可显示/隐藏、上移/下移、删除、添加（最多 50 条），草稿操作与 HomePage 的 Footer 设置一致。修改先进入草稿箱，统一发布时写入 `config.json` 的 `footer-social`，前台所有页面页脚同步更新。
+- **字体设置（参考 HomePage）**：后台四个字体区域卡片（网站主标题 / 相册卡片 / 全局正文 / 页脚）全部使用新版在线/自定义字体，每区有中文预设下拉、英文数字预设下拉、两个自定义输入框和即时预览；没有旧式专用字体开关或后备字段。默认 Noto Sans SC + Orbitron，可选预设或输入字体名/Google CSS/字体文件直链；后台会即时加载预设/直链到当前浏览器预览。修改先进入草稿箱，统一发布时写入 `config.json` 的 `fonts`（仅 `fontA`、`fontB`），构建时输出静态字体栈和所需资源。
+- **内容管理 / 移动分类（参考 IconsHub）**：按相册展开已有文件，支持全选、重命名相册或单个媒体、标记删除、跨相册批量移动，全部只先记入草稿并可逐项撤销。移动时同名策略可选「追加名称移动（`_A`/`_B`/`_C`，默认）」「覆盖移动」「放弃同名移动」；覆盖与重命名目标在同一批中被占用时会在发布前整体校验并明确报错。相册重命名会整体移动该相册全部媒体，并同步迁移 `config.json` 的相册键、封面路径与手动排序；媒体重命名/移动保留原内容与扩展名，引用旧路径的封面同步更新。发布时复用已有 blob SHA（不下载/不重新上传大图），一次 Git 树提交完成全部内容更改。
 - **内容管理边界**：`assets`、`themes`、`admin`、`tests`、`cloudflare-worker` 是程序/资源保留目录，后台内容管理与生成器都不会把它们识别为相册，也不能用这些名称新建或重命名相册；新增内置 favicon 不会误入相册列表。
 - **配额与边界**：单图 ≤ 50MB、单视频 ≤ 95MB、每批 ≤ 20 个文件且合计 ≤ 200MB；仅接受生成器支持的媒体扩展名，清理文件名/相册名中的路径分隔符、隐藏目录、保留名。原图仍进入公开 Git 历史，大视频长期建议对象存储。
 
@@ -251,18 +252,18 @@ python build_gallery.py
 ```bash
 python build_gallery.py                    # 构建（本地默认后台未启用；可用环境变量配置公开 OAuth 参数）
 python -m unittest discover -s tests -v    # 40 个 Python 回归测试
-node --test tests/admin/*.test.mjs         # 34 个后台 JS 单元测试（Git Data API / 重命名 / 手动排序 / Favicon / 设置 / Footer / 字体）
+node --test tests/admin/*.test.mjs         # 42 个后台 JS 单元测试（Git Data API / 草稿媒体批处理 / 重命名 / 移动 / 手动排序 / Favicon / 设置 / Footer / 字体）
 node --check themes/simple/enhancements.js # 可选：校验前台脚本语法
 node --check admin/admin.mjs               # 可选：校验后台脚本语法
 ```
 
 - 生成器：`build_gallery.py`
 - 主题：`themes/simple/style.css`、`themes/simple/enhancements.js`
-- 站内后台：`admin/index.html`、`admin/admin.mjs`、`admin/lib/github.mjs`（Git Data API / 媒体路径）、`admin/lib/settings.mjs`（自定义设置校验）、`admin/lib/footer-settings.mjs`（Footer 链接校验 / 默认值 / 图标搜索）、`admin/lib/font-settings.mjs`（HomePage 同源字体预设/校验/字体栈/预览加载）；`admin/config.js` 只由构建生成，不在源码里保存真实配置。
+- 站内后台：`admin/index.html`、`admin/admin.mjs`、`admin/lib/github.mjs`（Git Data API / 媒体路径）、`admin/lib/settings.mjs`（自定义设置校验）、`admin/lib/footer-settings.mjs`（Footer 链接校验 / 默认值 / 图标搜索）、`admin/lib/font-settings.mjs`（HomePage 同源字体预设/校验/字体栈/预览加载）、`admin/lib/media-batch.mjs`（IconsHub 同源草稿批处理：重命名/移动同名策略/删除统一计划）、`admin/lib/draft-store.mjs`（IndexedDB 本机草稿持久化）；`admin/config.js` 只由构建生成，不在源码里保存真实配置。
 - 网页标签图标：`assets/favicon.svg`（内置蓝色画廊图标，可作为默认 favicon 或替换为外部图片链接）。
 - 页脚图标：`assets/icons/footer-icons.json`（HomePage 同源 @vicons/fa 224 个图标 + 220 组中文别名，CC BY 4.0；生成器内联到前台 HTML，后台弹窗读取同一份 JSON）。
 - OAuth Worker：`cloudflare-worker/gallery-oauth/index.js`、`wrangler.toml`、`README.md`
-- 测试：`tests/test_build_gallery.py`（版权年份、转义与 URL 编码、碰撞、空画廊、缩略图、失败传播、输出目录保护、分页标记、后台配置注入、HomePage 风格 Footer、在线默认字体/预设链接/自定义字体文件 @font-face/注入防护/废弃旧字体字段清理/相册手动排序/自定义 favicon 链接与安全回退/每页6项一屏分页等）；`tests/admin/*.test.mjs`（媒体类型/大小、路径清理、Git Data API 提交与重试、设置校验、Footer 校验/默认值/排序字段、224 图标库安全检查、字体预设/值校验/字体栈/FNV 命名/保存合并等）。
+- 测试：`tests/test_build_gallery.py`（版权年份、转义与 URL 编码、碰撞、空画廊、缩略图、失败传播、输出目录保护、分页标记、后台配置注入、HomePage 风格 Footer、在线默认字体/预设链接/自定义字体文件 @font-face/注入防护/废弃旧字体字段清理/相册手动排序/自定义 favicon 链接与安全回退/每页6项一屏分页等）；`tests/admin/*.test.mjs`（媒体类型/大小、路径清理、Git Data API 提交与重试、设置校验、Footer 校验/默认值/排序字段、224 图标库安全检查、字体预设/值校验/字体栈/FNV 命名/保存合并、媒体草稿重命名/移动同名策略/覆盖/批量发布计划等）。
 
 ## ❓ 常见问题
 

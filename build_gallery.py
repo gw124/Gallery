@@ -1136,7 +1136,8 @@ class GalleryBuilder:
         versions = {
             name: self._static_version(admin_dest / name)
             for name in ('admin.css', 'admin.mjs', 'config.js',
-                         'lib/github.mjs', 'lib/settings.mjs', 'lib/footer-settings.mjs', 'lib/font-settings.mjs')
+                         'lib/github.mjs', 'lib/settings.mjs', 'lib/footer-settings.mjs', 'lib/font-settings.mjs',
+                         'lib/media-batch.mjs', 'lib/draft-store.mjs')
         }
         index_path = admin_dest / 'index.html'
         index_html = index_path.read_text(encoding='utf-8')
@@ -1146,7 +1147,7 @@ class GalleryBuilder:
         index_path.write_text(index_html, encoding='utf-8')
         admin_script = admin_dest / 'admin.mjs'
         admin_text = admin_script.read_text(encoding='utf-8')
-        for lib in ('github', 'settings', 'footer-settings', 'font-settings'):
+        for lib in ('github', 'settings', 'footer-settings', 'font-settings', 'media-batch', 'draft-store'):
             admin_text = admin_text.replace(f"from './lib/{lib}.mjs'", f"from './lib/{lib}.mjs?v={versions[f'lib/{lib}.mjs']}'")
         admin_script.write_text(admin_text, encoding='utf-8')
         settings_script = admin_dest / 'lib' / 'settings.mjs'

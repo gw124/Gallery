@@ -15,7 +15,7 @@
             <span class="brand-mark" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-4.2-4.2a1.5 1.5 0 0 0-2.1 0L6 19.5"/><path d="m14 14 2-2"/></svg>
             </span>
-            <div class="brand-copy"><strong>Gallery Admin</strong><small>上传即提交到 GitHub · 自动构建发布</small></div>
+            <div class="brand-copy"><strong>Gallery Admin</strong><small>草稿暂存本机 · 统一保存发布</small></div>
         </div>
         <div class="topbar-actions">
             <a id="back-home-btn" class="btn btn-topbar btn-back-home" href="../" aria-label="返回画廊首页" title="返回画廊首页">
@@ -41,7 +41,7 @@
             <nav class="admin-tabs" role="tablist" aria-label="后台功能导航">
                 <button type="button" class="admin-tab is-active" id="tab-upload" data-admin-tab="upload" role="tab" aria-selected="true" aria-controls="view-upload">
                     <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg></span>
-                    <span class="tab-copy"><strong>上传发布</strong><small>添加媒体 · 发布状态</small></span>
+                    <span class="tab-copy"><strong>上传草稿</strong><small>添加媒体 · 进入草稿箱</small></span>
                 </button>
                 <button type="button" class="admin-tab" id="tab-site" data-admin-tab="site" role="tab" aria-selected="false" aria-controls="view-site" tabindex="-1">
                     <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h4M12 12h8"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/><circle cx="10" cy="12" r="2"/></svg></span>
@@ -57,7 +57,7 @@
                 </button>
                 <button type="button" class="admin-tab" id="tab-content" data-admin-tab="content" role="tab" aria-selected="false" aria-controls="view-content" tabindex="-1">
                     <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg></span>
-                    <span class="tab-copy"><strong>内容管理</strong><small>查看 · 勾选删除媒体</small></span>
+                    <span class="tab-copy"><strong>内容管理</strong><small>重命名 · 移动 · 删除</small></span>
                 </button>
             </nav>
 
@@ -73,9 +73,9 @@
                     <section class="card upload-card">
                         <div class="card-title-row">
                             <div><span class="eyebrow">NEW MEDIA</span><h2>上传图片 / 视频</h2></div>
-                            <span class="chip">单批最多 20 个</span>
+                            <span class="chip">草稿单批最多 20 个</span>
                         </div>
-                        <p class="muted">支持 JPG、PNG、GIF、WebP、BMP、TIFF、SVG 与 MP4、WebM、MOV、AVI、WMV、FLV、MKV、M4V。单张图片 ≤ 50MB，单个视频 ≤ 95MB；每次最多 20 个文件、合计 ≤ 200MB。</p>
+                        <p class="muted">支持 JPG、PNG、GIF、WebP、BMP、TIFF、SVG 与 MP4、WebM、MOV、AVI、WMV、FLV、MKV、M4V。单张图片 ≤ 50MB，单个视频 ≤ 95MB；每次最多 20 个文件、合计 ≤ 200MB。选好文件后先进入本地草稿箱，不会立即上传；所有改动最后统一保存并发布。</p>
                         <div class="form-row">
                             <label for="album-select">上传到相册</label>
                             <select id="album-select"></select>
@@ -89,11 +89,11 @@
                             <input id="file-input" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.bmp,.webp,.tiff,.svg,.mp4,.avi,.mov,.wmv,.flv,.webm,.mkv,.m4v">
                             <span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg></span>
                             <strong>点击选择文件，或把图片 / 视频拖到这里</strong>
-                            <small>原文件会直接保存到内容分支；同名文件自动追加 -2、-3，不会覆盖已有媒体。</small>
+                            <small>选择后只加入上传草稿并自动暂存到本机；统一保存时才提交，同名自动追加 -2、-3，不覆盖已有媒体。</small>
                         </label>
                         <div id="upload-queue" class="queue"></div>
                         <div class="actions">
-                            <button type="button" id="upload-btn" class="btn btn-primary" disabled>上传并发布</button>
+                            <button type="button" id="upload-btn" class="btn btn-primary" disabled>添加文件后自动进入草稿箱</button>
                             <span id="upload-progress" class="muted" aria-live="polite"></span>
                         </div>
                     </section>
@@ -103,8 +103,8 @@
                             <div><span class="eyebrow">PUBLISH</span><h2>发布状态</h2></div>
                             <span class="pulse-dot" aria-hidden="true"></span>
                         </div>
-                        <div id="publish-status" class="publish-status idle">尚未在本页面发布内容</div>
-                        <p class="muted">点击上传或保存后，后台会提交到当前内容分支并自动触发 <code>main</code> 的发布工作流。通常需要 1–2 分钟完成构建和上线，请不要在上传过程中关闭页面。</p>
+                        <div id="publish-status" class="publish-status idle">草稿尚未发布到线上</div>
+                        <p class="muted">点击底部「统一保存并发布」后，后台才会把草稿箱全部更改提交到当前内容分支并自动触发 <code>main</code> 的发布工作流。通常需要 1–2 分钟完成构建和上线；草稿会自动暂存到本机，刷新页面也不会丢。</p>
                         <div class="publish-steps" aria-hidden="true"><span>提交 GitHub</span><i></i><span>自动构建</span><i></i><span>上线</span></div>
                         <a class="live-link" href="../" target="_blank" rel="noopener">打开前台画廊 ↗</a>
                     </section>
@@ -144,12 +144,12 @@
                                         <span class="favicon-preview-box"><img id="favicon-preview" alt="" width="24" height="24"></span>
                                         <input id="setting-favicon" type="text" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="https://example.com/favicon.ico 或 ./assets/favicon.svg">
                                     </div>
-                                    <small class="muted">显示在浏览器标签页标题旁的小图标。支持 <code>https://</code> 图片链接、协议相对地址，或站内相对路径（如 <code>./assets/favicon.svg</code>）；留空使用内置蓝色画廊图标，修改后保存并发布即可生效。</small>
+                                    <small class="muted">显示在浏览器标签页标题旁的小图标。支持 <code>https://</code> 图片链接、协议相对地址，或站内相对路径（如 <code>./assets/favicon.svg</code>）；留空使用内置蓝色画廊图标，修改先进入草稿箱，统一发布后生效。</small>
                                 </div>
                             </div>
                         </section>
                         <section class="card form-card sort-card">
-                            <div class="card-heading"><h3>相册排序</h3><p>手动调整相册在前台的展示顺序：下方列表从上到下就是首页、相册导航里的顺序。可以拖动每一项，或用右侧的 ↑ / ↓ 移动；完成后点击底部「保存设置并发布」生效。后续新增的相册会自动出现在此列表。</p></div>
+                            <div class="card-heading"><h3>相册排序</h3><p>手动调整相册在前台的展示顺序：下方列表从上到下就是首页、相册导航里的顺序。可以拖动每一项，或用右侧的 ↑ / ↓ 移动；修改会自动记入草稿箱，完成后点击底部「统一保存并发布」。后续新增的相册会自动出现在此列表。</p></div>
                             <div id="album-order-editor" class="album-order-editor">
                                 <div class="album-order-head">
                                     <div><strong>手动顺序</strong><small>拖动左侧点阵手柄或使用 ↑ / ↓ 排序；新增相册自动追加到最后并标记「新增」，删除的相册自动移除。</small></div>
@@ -171,7 +171,7 @@
                         <div><h2>在线字体</h2><p>四个区域全部使用新版在线/自定义字体，不再使用旧版 Brand 专用字体。</p></div>
                     </div>
                     <section class="card form-card">
-                        <div class="callout info"><strong>默认组合：Noto Sans SC + Orbitron</strong><span>中文主字体与英文/数字字体可分别设置。可从预设选择，也可以填写自定义字体名、Google Fonts CSS 或字体文件直链；右侧预览只作用于当前后台页面，保存并发布后对所有访客生效。</span></div>
+                        <div class="callout info"><strong>默认组合：Noto Sans SC + Orbitron</strong><span>中文主字体与英文/数字字体可分别设置。可从预设选择，也可以填写自定义字体名、Google Fonts CSS 或字体文件直链；右侧预览只作用于当前后台页面，修改先进入草稿箱，统一发布后对所有访客生效。</span></div>
                         <div id="fonts-editor" class="fonts-editor"></div>
                     </section>
                 </section>
@@ -196,21 +196,17 @@
                     </section>
                 </section>
 
-                <div id="settings-save-bar" class="save-bar">
-                    <div class="save-copy"><span class="save-check" aria-hidden="true">✓</span><div><strong>保存设置并发布</strong><small>应用到当前页面的修改，提交后自动重新构建画廊。</small></div></div>
-                    <div class="save-actions"><span id="settings-progress" class="muted" aria-live="polite"></span><button type="submit" id="save-settings-btn" class="btn btn-primary">保存设置并发布</button></div>
-                </div>
             </form>
 
             <section id="view-content" class="admin-view" data-view="content" role="tabpanel" aria-labelledby="tab-content" hidden>
                 <div class="section-intro">
                     <span class="section-icon rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg></span>
-                    <div><h2>相册与媒体管理</h2><p>按相册查看、重命名或勾选删除媒体；支持全选后批量删除。所有改动会写入 Git 历史并自动重新发布，之后仍可从旧提交恢复。</p></div>
+                    <div><h2>相册与媒体管理</h2><p>重命名、跨相册移动、删除与全选都只是加入草稿，可在列表中逐项撤销；点击底部「统一保存并发布」才真正写入 Git 并自动重新发布，之后仍可从旧提交恢复。</p></div>
                 </div>
                 <section class="card form-card">
                     <div class="section-head">
-                        <div class="card-heading"><h3>全部媒体</h3><p>可单独重命名相册或其中的媒体文件；勾选后可批量删除。</p></div>
-                        <button type="button" id="delete-btn" class="btn btn-danger" disabled>删除所选媒体</button>
+                        <div class="card-heading"><h3>全部媒体</h3><p>点击「重命名」只修改名称并保留原扩展名；勾选媒体后可批量移动到其它相册，选择同名策略后加入待移动草稿；也可标记删除。所有草稿均可撤销。</p></div>
+                        <button type="button" id="delete-btn" class="btn btn-danger" disabled>标记删除所选</button>
                     </div>
                     <div class="library-toolbar">
                         <label class="select-all-control" for="select-all-media">
@@ -218,11 +214,26 @@
                             <span>全选全部媒体</span>
                         </label>
                         <span id="selection-summary" class="selection-summary">已选 0 项</span>
-                        <span class="library-tip">支持跨相册全选，再次点击取消全选</span>
+                        <div class="library-move-group" role="group" aria-label="批量移动所选媒体">
+                            <label for="library-move-target">移动到</label>
+                            <select id="library-move-target" aria-label="批量移动目标相册"></select>
+                            <label for="library-move-conflict" class="library-move-conflict-label">同名时</label>
+                            <select id="library-move-conflict" aria-label="移动遇到同名文件时的处理方式">
+                                <option value="suffix" selected>追加名称移动（_A / _B / _C）</option>
+                                <option value="overwrite">覆盖移动</option>
+                                <option value="skip">放弃同名移动</option>
+                            </select>
+                            <button type="button" id="move-media-btn" class="btn btn-secondary btn-small" disabled>批量移动</button>
+                        </div>
+                        <span class="library-tip">支持跨相册勾选；移动、重命名和删除都只暂存草稿，不会立即推送</span>
                     </div>
                     <div id="albums-library" class="library"></div>
                 </section>
             </section>
+            <div id="draft-save-bar" class="save-bar global-draft-bar" role="region" aria-label="全站草稿箱">
+                <div class="save-copy"><span class="save-check" aria-hidden="true">✓</span><div><strong id="draft-bar-title">草稿箱为空</strong><small id="draft-bar-hint">上传、相册重命名、媒体重命名/移动/删除，以及站点、字体、页脚设置都先记在这里，最后统一推送一次。</small><span id="draft-persist-state" class="draft-persist-state" aria-live="polite"></span></div></div>
+                <div class="save-actions"><span id="draft-status" class="muted" aria-live="polite"></span><button type="button" id="discard-all-btn" class="btn btn-secondary" disabled>清空草稿箱</button><button type="button" id="publish-all-btn" class="btn btn-primary" disabled>统一保存并发布</button></div>
+            </div>
         </div>
     </main>
 

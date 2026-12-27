@@ -26,6 +26,12 @@ import {
   MAX_BATCH_BYTES,
 } from './lib/github.mjs';
 import {
+  planGalleryMediaRename,
+  planGalleryMediaMove,
+  buildGalleryMediaPlan,
+} from './lib/media-batch.mjs';
+import { savePersistedDraft, loadPersistedDraft, deletePersistedDraft } from './lib/draft-store.mjs';
+import {
   formFromConfig,
   coverForAlbum,
   applyGallerySettings,
@@ -87,10 +93,21 @@ const state = {
   albumOrderUnlisted: new Set(),
   draggingAlbum: null,
   renameTarget: null,
+  mediaDraftRenames: new Map(),
+  mediaDraftMoves: new Map(),
+  mediaDraftDeletes: new Set(),
+  albumDraftRenames: new Map(),
+  libraryOpenAlbums: new Set(),
+  draftUiSignature: null,
+  hasRestoredDraft: false,
+  lastPublished: null,
   iconData: null,
   iconTargetIndex: null,
   activeTab: 'upload',
 };
+let draftSaveTimer = null;
+let draftSaveRevision = 0;
+let draftPersistQueue = Promise.resolve();
 
 // Gallery 实际存在的四个字体区域；参考 HomePage 的五个区域（品牌栏/副标题在 Gallery 中不存在）。
 const FONT_REGION_META = [
@@ -124,7 +141,6 @@ function errorMessage(error) { return error instanceof Error ? error.message : S
 /* ------------------------------------------------------------------ 后台分区导航（共用同一个数据源，不做账号隔离） */
 
 const ADMIN_TAB_NAMES = ['upload', 'site', 'fonts', 'footer', 'content'];
-const SETTINGS_TAB_NAMES = new Set(['site', 'fonts', 'footer']);
 
 function readAdminTabFromLocation() {
   const name = decodeURIComponent(String(window.location.hash || '').replace(/^#\/?/, ''));
@@ -145,8 +161,6 @@ function activateAdminTab(name, { updateHash = true, scroll = true, focusTab = f
   document.querySelectorAll('.admin-view[data-view]').forEach((panel) => {
     panel.hidden = panel.dataset.view !== target;
   });
-  const saveBar = $('settings-save-bar');
-  if (saveBar) saveBar.hidden = !SETTINGS_TAB_NAMES.has(target);
   const dashboard = $('dashboard');
   if (dashboard) dashboard.dataset.activeTab = target;
   if (updateHash) {
@@ -210,6 +224,10 @@ function logout(message = '') {
   state.pollSeq += 1;
   state.footerDraft = defaultFooterSocial(); state.fontsDraft = defaultSiteFonts(); state.albumOrderDraft = []; state.albumOrderUnlisted = new Set(); state.draggingAlbum = null; state.iconTargetIndex = null;
   state.renameTarget = null;
+  state.mediaDraftRenames.clear(); state.mediaDraftMoves.clear(); state.mediaDraftDeletes.clear(); state.albumDraftRenames.clear();
+  state.libraryOpenAlbums.clear(); state.lastPublished = null; state.draftUiSignature = null; state.hasRestoredDraft = false;
+  clearTimeout(draftSaveTimer); draftSaveTimer = null; draftSaveRevision += 1;
+  const persistState = $('draft-persist-state'); if (persistState) { persistState.textContent = ''; persistState.className = 'draft-persist-state'; }
   const picker = $('icon-picker'); if (picker) picker.hidden = true;
   const renameModal = $('rename-modal'); if (renameModal) renameModal.hidden = true;
   clearStoredAuth();
@@ -353,16 +371,22 @@ async function loadWorkspace(preferredAlbum = null) {
 function renderAlbumSelect(preferredAlbum) {
   const select = $('album-select');
   select.textContent = '';
+  const previous = preferredAlbum || select.value;
   for (const album of state.albums) {
-    const option = el('option', '', `${album.name}（${album.count}）`);
+    const pendingRename = state.albumDraftRenames.get(album.name);
+    const option = el('option', '', `${album.name}（${album.count}）${pendingRename ? ' · 相册待重命名' : ''}`);
     option.value = album.name;
+    option.disabled = Boolean(pendingRename);
     select.appendChild(option);
   }
   const newOption = el('option', '', '＋ 新建相册…');
   newOption.value = '__new__';
   select.appendChild(newOption);
-  if (preferredAlbum && state.albums.some((a) => a.name === preferredAlbum)) select.value = preferredAlbum;
-  else if (state.albums.length === 0) select.value = '__new__';
+  if (previous && state.albums.some((a) => a.name === previous && !state.albumDraftRenames.has(a.name))) select.value = previous;
+  else {
+    const firstEnabled = state.albums.find((a) => !state.albumDraftRenames.has(a.name));
+    select.value = firstEnabled ? firstEnabled.name : '__new__';
+  }
   syncNewAlbumVisibility();
 }
 
@@ -446,6 +470,7 @@ function moveAlbumOrder(index, offset) {
   if (index < 0 || target < 0 || index >= order.length || target >= order.length) return;
   [order[index], order[target]] = [order[target], order[index]];
   renderAlbumOrderEditor();
+  updateGlobalDraftUI();
 }
 
 function reorderAlbumOrder(draggedName, targetName, placeAfter) {
@@ -459,6 +484,7 @@ function reorderAlbumOrder(draggedName, targetName, placeAfter) {
   order.splice(placeAfter ? target + 1 : target, 0, moved);
   state.albumOrderDraft = order;
   renderAlbumOrderEditor();
+  updateGlobalDraftUI();
 }
 
 function renderAlbumOrderEditor() {
@@ -789,16 +815,30 @@ function renderCovers() {
 function renderQueue() {
   const host = $('upload-queue');
   host.textContent = '';
-  if (!state.queue.length) { host.appendChild(el('div', 'queue-empty', '尚未选择文件')); updateActionButtons(); return; }
+  if (!state.queue.length) {
+    host.appendChild(el('div', 'queue-empty', state.lastPublished && state.lastPublished.uploads ? '上传队列已清空' : '尚未选择媒体文件'));
+    if (state.lastPublished && state.lastPublished.uploads) {
+      const result = el('div', 'queue-result');
+      result.appendChild(el('strong', 'queue-result-title', `本次已上传到 GitHub（${state.lastPublished.uploads} 个文件）`));
+      if (state.lastPublished.uploadAlbum) result.appendChild(el('div', 'queue-category', `目标相册：${state.lastPublished.uploadAlbum}`));
+      host.appendChild(result);
+    }
+    updateActionButtons();
+    return;
+  }
   state.queue.forEach((item, index) => {
     const row = el('div', 'queue-item');
     row.appendChild(el('span', `badge ${item.kind === 'video' ? 'video' : ''}`, item.kind === 'video' ? '视频' : '图片'));
     row.appendChild(el('span', 'queue-name', item.safeName));
     row.appendChild(el('span', 'queue-meta', formatBytes(item.size)));
     const remove = el('button', 'queue-remove', '✕');
-    remove.type = 'button'; remove.title = '移出上传队列'; remove.setAttribute('aria-label', `移除 ${item.safeName}`);
+    remove.type = 'button'; remove.title = '移出上传草稿'; remove.setAttribute('aria-label', `移除 ${item.safeName}`);
     remove.disabled = state.busy;
-    remove.addEventListener('click', () => { state.queue.splice(index, 1); renderQueue(); });
+    remove.addEventListener('click', () => {
+      state.queue.splice(index, 1);
+      if ($('draft-status').textContent) setDraftStatus(`已从上传草稿移除“${item.safeName}”。`, '');
+      renderQueue();
+    });
     row.appendChild(remove);
     host.appendChild(row);
   });
@@ -806,15 +846,20 @@ function renderQueue() {
 }
 
 function updateActionButtons() {
-  $('upload-btn').disabled = state.busy || state.queue.length === 0;
-  $('save-settings-btn').disabled = state.busy;
+  const uploadBtn = $('upload-btn');
+  if (uploadBtn) {
+    uploadBtn.disabled = state.busy || state.queue.length === 0;
+    uploadBtn.textContent = state.queue.length ? `查看草稿箱（${state.queue.length}）` : '添加文件后自动进入草稿箱';
+  }
   $('setting-favicon').disabled = state.busy;
   $('refresh-btn').disabled = state.busy;
   const checked = document.querySelectorAll('#albums-library .delete-check:checked');
   $('delete-btn').disabled = state.busy || checked.length === 0;
-  $('delete-btn').textContent = checked.length ? `删除所选媒体（${checked.length}）` : '删除所选媒体';
+  $('delete-btn').textContent = checked.length ? `标记删除（${checked.length}）` : '标记删除所选';
+  $('delete-btn').title = '只加入待保存草稿，不会立即推送；最后在草稿箱统一保存并发布';
   document.querySelectorAll('.queue-remove').forEach((button) => { button.disabled = state.busy; });
   $('file-input').disabled = state.busy;
+  $('album-select').disabled = state.busy;
   $('footer-second-line-enabled').disabled = state.busy;
   const footerCount = state.footerDraft && state.footerDraft.links ? state.footerDraft.links.length : 0;
   $('add-footer-link').disabled = state.busy || footerCount >= MAX_FOOTER_LINKS;
@@ -829,6 +874,7 @@ function updateActionButtons() {
     button.disabled = state.busy || button.dataset.locked === '1';
   });
   document.querySelectorAll('#album-order-list .album-order-item').forEach((item) => { item.draggable = !state.busy; });
+  document.querySelectorAll('.rename-btn, .media-draft-undo').forEach((button) => { button.disabled = state.busy; });
   const renameConfirm = $('rename-confirm');
   if (renameConfirm) {
     renameConfirm.disabled = state.busy;
@@ -836,9 +882,20 @@ function updateActionButtons() {
     if (renameInput) renameInput.disabled = state.busy;
     const renameCancel = $('rename-cancel');
     if (renameCancel) renameCancel.disabled = state.busy;
-    document.querySelectorAll('.rename-btn').forEach((button) => { button.disabled = state.busy; });
   }
+  const moveTarget = $('library-move-target');
+  const moveBtn = $('move-media-btn');
+  if (moveTarget) moveTarget.disabled = state.busy || moveTarget.options.length === 0;
+  if (moveBtn) {
+    const count = document.querySelectorAll('#albums-library .delete-check:checked').length;
+    moveBtn.disabled = state.busy || count === 0 || !moveTarget || !moveTarget.value;
+    moveBtn.textContent = count ? `移动所选（${count}）` : '批量移动';
+    moveBtn.title = '把勾选的媒体加入待移动草稿；最后在草稿箱统一保存并发布';
+  }
+  const conflict = $('library-move-conflict');
+  if (conflict) conflict.disabled = state.busy || !moveTarget || moveTarget.options.length === 0;
   updateSelectionUI();
+  updateGlobalDraftUI();
 }
 
 function setBusy(busy) {
@@ -856,66 +913,183 @@ function updateSelectionUI() {
     selectAll.indeterminate = selected.length > 0 && selected.length < boxes.length;
   }
   const summary = $('selection-summary');
-  if (summary) summary.textContent = boxes.length ? `已选 ${selected.length} / ${boxes.length} 项` : '暂无可管理的媒体';
+  if (summary) summary.textContent = boxes.length ? `已选 ${selected.length} / ${boxes.length} 项` : '暂无可选择的媒体';
+}
+
+function renderMoveTargetOptions(preferredAlbum) {
+  const select = $('library-move-target');
+  if (!select) return;
+  const previous = preferredAlbum !== undefined ? preferredAlbum : select.value;
+  const names = state.albums.map((album) => album.name).filter((name) => !state.albumDraftRenames.has(name));
+  select.textContent = '';
+  for (const name of names) {
+    const option = el('option', '', albumDisplayName(name));
+    option.value = name;
+    select.appendChild(option);
+  }
+  if (!names.length) {
+    const option = el('option', '', '暂无可移动到的相册');
+    option.value = '';
+    select.appendChild(option);
+    return;
+  }
+  select.value = previous && names.includes(previous) ? previous : names[0];
+}
+
+function normalizeMediaMoveDrafts() {
+  if (!state.mediaDraftMoves.size) return;
+  const existingPaths = state.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path);
+  const normalized = new Map();
+  for (const draft of state.mediaDraftMoves.values()) {
+    try {
+      const planned = planGalleryMediaMove({
+        sourceAlbum: draft.album, fileName: draft.oldName, targetAlbum: draft.targetAlbum, existingPaths,
+        renames: state.mediaDraftRenames, moves: normalized.values(), conflictPolicy: draft.conflictPolicy || 'suffix',
+      });
+      if (planned) normalized.set(planned.oldPath, planned);
+    } catch { /* 冲突策略已无法满足的移动草稿由调用方提示并丢弃 */ }
+  }
+  state.mediaDraftMoves = normalized;
 }
 
 function renderLibrary() {
+  renderMoveTargetOptions();
   const host = $('albums-library');
   host.textContent = '';
   if (!state.albums.length) {
     host.appendChild(el('p', 'muted', `${REPO.branch} 分支里还没有相册媒体。`));
-    updateSelectionUI();
+    updateActionButtons();
     return;
   }
   for (const album of state.albums) {
     const details = document.createElement('details');
     details.dataset.libraryAlbum = album.name;
+    details.open = state.libraryOpenAlbums.has(album.name);
+    details.addEventListener('toggle', () => {
+      if (details.open) state.libraryOpenAlbums.add(album.name);
+      else state.libraryOpenAlbums.delete(album.name);
+    });
+    const albumRename = state.albumDraftRenames.get(album.name);
     const summary = el('summary', 'album-summary');
     const summaryLeft = el('div', 'album-summary-main');
-    summaryLeft.appendChild(el('strong', 'album-summary-name', album.name));
+    summaryLeft.appendChild(el('strong', 'album-summary-name', albumRename ? albumRename.newName : album.name));
     summaryLeft.appendChild(el('span', 'album-summary-count', `${album.count} 项`));
+    if (albumRename) {
+      const badge = el('span', 'media-draft-badge is-album', `相册待重命名 · 原 ${album.name}`);
+      badge.title = '仅记入本机草稿；发布时会整体移动该相册的全部媒体并同步封面配置';
+      summaryLeft.appendChild(badge);
+    }
     summary.appendChild(summaryLeft);
-    const renameAlbum = el('button', 'rename-btn album-rename-btn', '✎ 重命名相册');
-    renameAlbum.type = 'button'; renameAlbum.title = `重命名相册 ${album.name}`;
-    renameAlbum.setAttribute('aria-label', `重命名相册 ${album.name}`);
-    renameAlbum.disabled = state.busy;
+    const albumActions = el('div', 'album-summary-actions');
+    if (albumRename) {
+      const undo = el('button', 'rename-btn album-undo-btn', '撤销重命名');
+      undo.type = 'button'; undo.disabled = state.busy; undo.title = `撤销相册 ${album.name} → ${albumRename.newName} 的草稿`;
+      undo.addEventListener('click', (event) => {
+        event.preventDefault(); event.stopPropagation();
+        showBanner(''); state.albumDraftRenames.delete(album.name);
+        renderAlbumSelect($('album-select').value);
+        renderLibrary();
+        setDraftStatus(`已撤销相册“${album.name}”的重命名草稿。`, '');
+      });
+      albumActions.appendChild(undo);
+    }
+    const renameAlbum = el('button', 'rename-btn album-rename-btn', albumRename ? '修改名称' : '✎ 重命名相册');
+    renameAlbum.type = 'button'; renameAlbum.title = albumRename ? `修改相册 ${album.name} 的重命名草稿` : `重命名相册 ${album.name}`;
+    renameAlbum.setAttribute('aria-label', renameAlbum.title); renameAlbum.disabled = state.busy;
     renameAlbum.addEventListener('click', (event) => {
       event.preventDefault(); event.stopPropagation();
       openRenameModal({ type: 'album', album: album.name, count: album.count });
     });
-    summary.appendChild(renameAlbum);
+    albumActions.appendChild(renameAlbum);
+    summary.appendChild(albumActions);
     details.appendChild(summary);
     const list = el('ul', 'media-list');
     for (const file of album.files) {
       const item = el('li', 'media-item');
-      const row = el('div', 'media-row');
-      const label = el('label', 'media-check-label');
-      const checkbox = document.createElement('input');
-      checkbox.type = 'checkbox'; checkbox.className = 'delete-check'; checkbox.value = file.path;
-      checkbox.dataset.size = String(file.size || 0);
-      checkbox.setAttribute('aria-label', `选择 ${album.name}/${file.name}`);
-      checkbox.addEventListener('change', updateActionButtons);
-      label.appendChild(checkbox);
-      label.appendChild(el('span', 'badge', file.kind === 'video' ? '视频' : '图片'));
-      label.appendChild(el('span', 'media-name', file.name));
-      label.appendChild(el('span', 'media-size', formatBytes(file.size || 0)));
-      row.appendChild(label);
-      const renameFile = el('button', 'rename-btn media-rename-btn', '✎ 重命名');
-      renameFile.type = 'button'; renameFile.title = `重命名 ${file.name}`;
-      renameFile.setAttribute('aria-label', `重命名 ${file.name}`);
-      renameFile.disabled = state.busy;
-      renameFile.addEventListener('click', () => openRenameModal({ type: 'media', album: album.name, path: file.path, fileName: file.name }));
-      row.appendChild(renameFile);
+      item.dataset.mediaPath = file.path;
+      const rename = state.mediaDraftRenames.get(file.path);
+      const pendingMove = state.mediaDraftMoves.get(file.path);
+      const pendingDelete = state.mediaDraftDeletes.has(file.path);
+      const row = el('div', `media-row${pendingMove ? ' is-moving' : ''}${pendingDelete ? ' is-deleting' : ''}${rename && !pendingDelete && !pendingMove ? ' has-rename-draft' : ''}`);
+      if (pendingMove) {
+        const label = el('div', 'media-check-label media-moving-label');
+        const top = el('div', 'media-moving-top');
+        top.appendChild(el('span', 'badge', file.kind === 'video' ? '视频' : '图片'));
+        top.appendChild(el('span', 'media-name', file.name));
+        const overwrite = Boolean(pendingMove.overwrite);
+        const renamed = pendingMove.newName !== pendingMove.oldName;
+        top.appendChild(el('span', `media-draft-badge is-move${overwrite ? ' is-overwrite' : ''}`, overwrite ? '待移动 · 覆盖' : renamed ? '待移动 · 自动改名' : '待移动'));
+        top.appendChild(el('span', 'media-size', formatBytes(file.size || 0)));
+        const dest = el('span', `media-move-destination${overwrite ? ' is-overwrite' : ''}`, `→ ${albumDisplayName(pendingMove.targetAlbum)}${renamed || overwrite ? ` / ${pendingMove.newName}` : ''}${overwrite ? '（覆盖目标同名文件）' : ''}`);
+        dest.title = overwrite ? `将覆盖 ${pendingMove.targetAlbum}/${pendingMove.newName}` : `待移动到 ${pendingMove.targetAlbum}${renamed ? `，同名自动保存为 ${pendingMove.newName}` : ''}`;
+        label.append(top, dest); row.appendChild(label);
+        const undo = el('button', 'media-draft-undo', '撤销'); undo.type = 'button'; undo.disabled = state.busy;
+        undo.title = `撤销移动 ${file.name}`; undo.setAttribute('aria-label', `撤销移动 ${file.name}`);
+        undo.addEventListener('click', () => { showBanner(''); state.mediaDraftMoves.delete(file.path); normalizeMediaMoveDrafts(); renderLibrary(); setDraftStatus(`已撤销“${file.name}”的移动草稿。`, ''); });
+        row.appendChild(undo);
+      } else if (pendingDelete) {
+        const label = el('div', 'media-check-label media-deleting-label');
+        label.appendChild(el('span', 'badge', file.kind === 'video' ? '视频' : '图片'));
+        label.appendChild(el('span', 'media-name', file.name));
+        const coveringRename = Array.from(state.mediaDraftRenames.values()).find((draft) => draft.newPath === file.path);
+        label.appendChild(el('span', `media-draft-badge is-delete${coveringRename ? ' is-covered' : ''}`, coveringRename ? '先删除 · 后重命名' : '待删除'));
+        if (coveringRename) label.title = `发布时将直接用“${coveringRename.newName}”的新名称写入该位置`;
+        label.appendChild(el('span', 'media-size', formatBytes(file.size || 0)));
+        row.appendChild(label);
+        if (!coveringRename) {
+          const undo = el('button', 'media-draft-undo', '撤销'); undo.type = 'button'; undo.disabled = state.busy;
+          undo.title = `撤销删除 ${file.name}`; undo.setAttribute('aria-label', `撤销删除 ${file.name}`);
+          undo.addEventListener('click', () => { showBanner(''); state.mediaDraftDeletes.delete(file.path); normalizeMediaMoveDrafts(); renderLibrary(); setDraftStatus(`已撤销删除“${file.name}”。`, ''); });
+          row.appendChild(undo);
+        }
+      } else {
+        const label = el('label', 'media-check-label');
+        if (!albumRename) {
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox'; checkbox.className = 'delete-check'; checkbox.value = file.path;
+          checkbox.dataset.size = String(file.size || 0);
+          checkbox.setAttribute('aria-label', `选择 ${album.name}/${file.name}`);
+          checkbox.addEventListener('change', updateActionButtons);
+          label.appendChild(checkbox);
+        }
+        label.appendChild(el('span', 'badge', file.kind === 'video' ? '视频' : '图片'));
+        if (rename) {
+          const diff = el('span', 'media-name-diff');
+          diff.appendChild(el('span', 'media-name-old', file.name));
+          diff.appendChild(el('span', 'media-rename-arrow', '→'));
+          diff.appendChild(el('span', 'media-name is-pending-new', rename.newName));
+          label.appendChild(diff);
+          label.appendChild(el('span', 'media-draft-badge', '待重命名'));
+        } else {
+          label.appendChild(el('span', 'media-name', file.name));
+        }
+        label.appendChild(el('span', 'media-size', formatBytes(file.size || 0)));
+        row.appendChild(label);
+        if (pendingMove || pendingDelete) row.appendChild(el('span'));
+        else {
+          const renameFile = el('button', 'rename-btn media-rename-btn', rename ? '修改' : '✎ 重命名');
+          renameFile.type = 'button'; renameFile.title = albumRename ? '相册正在重命名草稿中，暂不能单独改名' : `重命名 ${file.name}`;
+          renameFile.setAttribute('aria-label', renameFile.title); renameFile.disabled = state.busy || Boolean(albumRename);
+          renameFile.addEventListener('click', () => openRenameModal({ type: 'media', album: album.name, path: file.path, fileName: file.name }));
+          row.appendChild(renameFile);
+        }
+        if (rename) {
+          const undo = el('button', 'media-draft-undo', '撤销'); undo.type = 'button'; undo.disabled = state.busy;
+          undo.title = `撤销重命名 ${file.name} → ${rename.newName}`; undo.setAttribute('aria-label', `撤销重命名 ${file.name}`);
+          undo.addEventListener('click', () => { showBanner(''); state.mediaDraftRenames.delete(file.path); if (state.renameTarget && state.renameTarget.path === file.path) state.renameTarget = null; normalizeMediaMoveDrafts(); renderLibrary(); setDraftStatus(`已撤销“${file.name}”的重命名草稿。`, ''); });
+          row.appendChild(undo);
+        }
+      }
       item.appendChild(row);
       list.appendChild(item);
     }
     details.appendChild(list);
     host.appendChild(details);
   }
-  updateSelectionUI();
+  updateActionButtons();
 }
 
-/* ------------------------------ 重命名相册 / 媒体（单个 Git 提交，自动发布） ------------------------------ */
+/* ------------------------------ 重命名相册 / 媒体（记入草稿，不立即推送） ------------------------------ */
 
 function setRenameError(message = '') {
   const box = $('rename-error');
@@ -931,90 +1105,103 @@ function closeRenameModal() {
   setRenameError('');
 }
 
+function albumHasPendingMediaChanges(albumName) {
+  const prefix = `${albumName}/`;
+  if (Array.from(state.mediaDraftDeletes).some((path) => path.startsWith(prefix))) return true;
+  if (Array.from(state.mediaDraftRenames.values()).some((draft) => draft.oldPath.startsWith(prefix))) return true;
+  return Array.from(state.mediaDraftMoves.values()).some((draft) => draft.oldPath.startsWith(prefix) || draft.targetAlbum === albumName);
+}
+
 function openRenameModal(target) {
   if (state.busy || !target) return;
+  if (target.type === 'album' && albumHasPendingMediaChanges(target.album)) {
+    const message = `相册“${target.album}”内还有重命名、移动或删除草稿。请先撤销这些媒体草稿，再重命名整个相册。`;
+    setDraftStatus(message, 'error'); showBanner(message, 'warn'); return;
+  }
+  if (target.type === 'album' && state.queue.length && $('album-select').value === target.album) {
+    const message = `上传草稿中还文件指向相册“${target.album}”。请先把它们改选其它相册或移出上传草稿，再重命名该相册。`;
+    setDraftStatus(message, 'error'); showBanner(message, 'warn'); return;
+  }
   state.renameTarget = target;
   setRenameError('');
   if (target.type === 'album') {
-    $('rename-modal-title').textContent = '重命名相册';
-    $('rename-target-desc').textContent = `将相册「${target.album}」及其中的 ${target.count} 个媒体一起改名；相册页面、封面引用与手动排序会同步更新，旧页面链接将失效。`;
+    const pending = state.albumDraftRenames.get(target.album);
+    $('rename-modal-title').textContent = pending ? '修改相册重命名草稿' : '重命名相册 · 加入草稿';
+    $('rename-target-desc').textContent = `将把相册「${target.album}」及其中的 ${target.count} 个媒体整体改名。只记入本机草稿，不会立即推送；统一发布时会同步迁移封面引用与手动排序，旧页面链接将失效。`;
     $('rename-input-label').textContent = '新的相册名称';
     $('rename-input').maxLength = 80;
-    $('rename-input').value = target.album;
+    $('rename-input').value = pending ? pending.newName : target.album;
   } else {
-    $('rename-modal-title').textContent = '重命名媒体文件';
-    $('rename-target-desc').textContent = `重命名相册「${target.album}」中的文件。只修改文件名，必须保留原扩展名，扩展名不同将无法保存。`;
+    const album = state.albums.find((item) => item.name === target.album);
+    const file = album && album.files.find((item) => item.path === target.path);
+    if (!file) { setDraftStatus('媒体已不存在，请刷新内容。', 'error'); return; }
+    if (state.mediaDraftMoves.has(file.path) || state.mediaDraftDeletes.has(file.path)) { setDraftStatus('该媒体已有移动或删除草稿，请先撤销后再重命名。', 'error'); return; }
+    if (state.albumDraftRenames.has(target.album)) { setDraftStatus('所在相册正在重命名草稿中，请先撤销相册重命名。', 'error'); return; }
+    const pending = state.mediaDraftRenames.get(file.path);
+    $('rename-modal-title').textContent = pending ? '修改媒体重命名草稿' : '重命名媒体 · 加入草稿';
+    $('rename-target-desc').textContent = `重命名相册「${target.album}」中的文件。只修改文件名并保留原扩展名，输入原文件名再确定可撤销草稿；点击确定不会立即推送。`;
     $('rename-input-label').textContent = '新的文件名（含扩展名）';
     $('rename-input').maxLength = 200;
-    $('rename-input').value = target.fileName;
+    $('rename-input').value = pending ? pending.newName : target.fileName;
   }
   $('rename-modal').hidden = false;
   window.requestAnimationFrame(() => { $('rename-input').focus(); $('rename-input').select(); });
 }
 
-/** 相册或文件改名时，同步迁移 config.json 中引用旧路径的封面及手动排序键。 */
-async function handleRenameSubmit(event) {
+function handleRenameSubmit(event) {
   if (event) event.preventDefault();
   if (state.busy || !state.renameTarget) return;
   const target = state.renameTarget;
-  const input = $('rename-input').value;
-  let token; let plan; let files = []; let renames = []; let message = ''; let preferredAlbum = target.album;
-  try {
-    token = await getValidToken();
-    if (target.type === 'album') {
-      plan = planAlbumRename(target.album, input, state.tree);
-      renames = plan.renames;
-      const nextConfig = migrateRenamedPaths(state.config, target.album, plan.newName);
-      const text = serializeGalleryConfig(nextConfig);
-      if (text !== state.configText) files = [{ path: 'config.json', base64: encodeBase64Utf8(text) }];
-      message = `Rename album ${target.album} to ${plan.newName} via Gallery admin`;
-      preferredAlbum = plan.newName;
-    } else {
-      const album = state.albums.find((item) => item.name === target.album);
-      const file = album && album.files.find((item) => item.path === target.path);
-      if (!file) throw new Error('媒体文件已不存在，请刷新内容后重试');
-      if (typeof file.sha !== 'string' || !file.sha) throw new Error('缺少文件版本信息，请刷新内容后重试');
-      plan = planMediaRename(target.album, file.name, input, state.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path));
-      renames = [{ from: plan.from, to: plan.to, sha: file.sha }];
-      const nextConfig = migrateRenamedPaths(state.config, plan.from, plan.to);
-      const text = serializeGalleryConfig(nextConfig);
-      if (text !== state.configText) files = [{ path: 'config.json', base64: encodeBase64Utf8(text) }];
-      message = `Rename media ${plan.from} to ${plan.to} via Gallery admin`;
+  const raw = $('rename-input').value;
+  if (target.type === 'album') {
+    const old = target.album;
+    const pending = state.albumDraftRenames.get(old);
+    let safe;
+    try { safe = sanitizeAlbumName(raw); } catch (error) { setRenameError(errorMessage(error)); return; }
+    if (safe === old && pending) {
+      showBanner(''); state.albumDraftRenames.delete(old);
+      closeRenameModal(); renderAlbumSelect($('album-select').value); renderLibrary();
+      setDraftStatus(`已撤销相册“${old}”的重命名草稿。`, ''); return;
     }
-  } catch (error) {
-    setRenameError(errorMessage(error));
-    return;
+    try {
+      if (Array.from(state.albumDraftRenames.values()).some((draft) => draft.oldName !== old && draft.newName.toLowerCase() === safe.toLowerCase())) throw new Error(`目标相册名“${safe}”已被另一个待重命名的相册草稿使用`);
+      const planned = planAlbumRename(old, safe, state.tree);
+      state.albumDraftRenames.set(old, { oldName: old, newName: planned.newName });
+    } catch (error) { setRenameError(errorMessage(error)); return; }
+    showBanner(''); closeRenameModal(); renderAlbumSelect($('album-select').value); renderLibrary();
+    setDraftStatus(`已加入草稿箱：相册“${old}” → “${state.albumDraftRenames.get(old).newName}”。尚未推送，可在底部草稿箱统一保存并发布。`, ''); return;
   }
-
-  setBusy(true);
-  setRenameError('');
-  $('rename-confirm').textContent = '正在提交…';
+  const album = state.albums.find((item) => item.name === target.album);
+  const file = album && album.files.find((item) => item.path === target.path);
+  if (!file) { setRenameError('媒体已不存在，请刷新内容后重试'); return; }
+  const pending = state.mediaDraftRenames.get(file.path);
+  if (pending && raw.trim() === file.name) {
+    showBanner(''); state.mediaDraftRenames.delete(file.path); normalizeMediaMoveDrafts(); closeRenameModal(); renderLibrary();
+    setDraftStatus(`已撤销“${file.name}”的重命名草稿。`, ''); return;
+  }
+  let draft;
   try {
-    const result = await publishCommit({
-      token, owner: REPO.owner, repo: REPO.name, branch: REPO.branch,
-      message, files, renames,
+    draft = planGalleryMediaRename({
+      album: album.name, oldName: file.name, newName: raw,
+      existingPaths: state.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path),
+      renames: state.mediaDraftRenames, moves: state.mediaDraftMoves, deletions: state.mediaDraftDeletes,
     });
-    $('rename-modal').hidden = true;
-    state.renameTarget = null;
-    const label = target.type === 'album' ? `已将相册「${target.album}」重命名为「${plan.newName}」` : `已将「${target.fileName}」重命名为「${plan.newName}」`;
-    showBanner(`✅ ${label}，提交 ${result.commitSha.slice(0, 7)}，正在自动重新发布。`, 'ok');
-    await loadWorkspace(preferredAlbum);
-    void watchPublish(result.commitSha);
-  } catch (error) {
-    setRenameError(errorMessage(error));
-    if (error instanceof GitHubApiError && error.status === 401) explainFailure(error);
-  } finally {
-    $('rename-confirm').textContent = '确认重命名并发布';
-    setBusy(false);
-  }
+  } catch (error) { setRenameError(errorMessage(error)); return; }
+  state.mediaDraftRenames.set(file.path, draft);
+  normalizeMediaMoveDrafts();
+  showBanner(''); closeRenameModal(); renderLibrary();
+  const frees = state.mediaDraftDeletes.has(draft.newPath) ? ' 目标名称已标记待删除，发布时会直接用新名称写入该位置。' : '';
+  setDraftStatus(`已加入草稿箱：${file.name} → ${draft.newName}。${frees}可继续编辑其它媒体或站点设置，最后在底部统一保存并发布。`, '');
 }
-
-/* ------------------------------------------------------------------ 文件队列与上传 */
 
 function addFiles(fileList) {
   if (state.busy) return;
   const incoming = Array.from(fileList || []);
   if (!incoming.length) return;
+  const selectedAlbum = $('album-select').value;
+  if (selectedAlbum && selectedAlbum !== '__new__' && state.albumDraftRenames.has(selectedAlbum)) {
+    showBanner(`相册“${selectedAlbum}”正在重命名草稿中，请选择其它相册或撤销该草稿后再添加文件。`, 'warn'); return;
+  }
   const problems = [];
   for (const file of incoming) {
     if (state.queue.length >= MAX_BATCH_FILES) { problems.push(`单次最多上传 ${MAX_BATCH_FILES} 个文件，已忽略 ${file.name}`); continue; }
@@ -1026,8 +1213,9 @@ function addFiles(fileList) {
     if (queuedBytes + file.size > MAX_BATCH_BYTES) { problems.push(`本批总大小不能超过 ${formatBytes(MAX_BATCH_BYTES)}，已忽略 ${file.name}`); continue; }
     state.queue.push({ file, originalName: file.name, safeName, kind: mediaKind(safeName), size: file.size });
   }
+  if (state.queue.length) state.lastPublished = null;
   renderQueue();
-  if (problems.length) showBanner(problems.join('；'), 'warn'); else showBanner('');
+  if (problems.length) showBanner(problems.join('；'), 'warn'); else showBanner(`已把 ${incoming.length} 个文件加入上传草稿；尚未推送，最后在底部草稿箱统一保存并发布。`, 'info');
 }
 
 function fileToBase64(file) {
@@ -1083,52 +1271,6 @@ function explainFailure(error, progressElement) {
   showBanner(errorMessage(error), 'error');
 }
 
-async function handleUpload() {
-  if (state.busy) return;
-  const progress = $('upload-progress');
-  progress.textContent = '';
-  showBanner('');
-  let token;
-  let album;
-  try {
-    token = await getValidToken();
-    album = $('album-select').value === '__new__' ? sanitizeAlbumName($('new-album-name').value) : String($('album-select').value);
-    if (!album || album === '__new__') throw new Error('请选择相册或填写新相册名称');
-    if (!state.queue.length) throw new Error('请先选择要上传的图片或视频');
-  } catch (error) { explainFailure(error, progress); return; }
-
-  setBusy(true);
-  try {
-    const existing = new Set(state.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path));
-    const files = [];
-    for (let i = 0; i < state.queue.length; i++) {
-      const item = state.queue[i];
-      const safeName = sanitizeFileName(item.safeName);
-      const unique = uniqueMediaPath(album, safeName, existing);
-      existing.add(unique.path);
-      progress.textContent = `读取本地文件 ${i + 1}/${state.queue.length}：${unique.name}`;
-      const base64 = await fileToBase64(item.file);
-      files.push({ path: unique.path, base64 });
-    }
-    progress.textContent = '正在上传到 GitHub…';
-    const message = `Upload ${files.length} media file${files.length > 1 ? 's' : ''} to ${album} via Gallery admin`;
-    const result = await publishCommit({
-      token, owner: REPO.owner, repo: REPO.name, branch: REPO.branch, message, files,
-      onProgress: (event) => { progress.textContent = event.text; },
-    });
-    state.queue = [];
-    renderQueue();
-    progress.textContent = `✅ 已提交 ${result.commitSha.slice(0, 7)}，等待自动发布`;
-    showBanner(`已把 ${files.length} 个文件提交到 ${REPO.branch} 分支，正在自动构建发布。`, 'ok');
-    await loadWorkspace(album);
-    void watchPublish(result.commitSha);
-  } catch (error) {
-    explainFailure(error, progress);
-  } finally { setBusy(false); }
-}
-
-/* ------------------------------------------------------------------ 自定义设置 */
-
 function collectSettingsForm() {
   const covers = {};
   document.querySelectorAll('[data-cover-album]').forEach((input) => { covers[input.dataset.coverAlbum] = input.value; });
@@ -1148,64 +1290,477 @@ function collectSettingsForm() {
   };
 }
 
-async function handleSaveSettings(event) {
-  if (event) event.preventDefault();
-  if (state.busy) return;
-  const progress = $('settings-progress');
-  progress.textContent = '';
-  showBanner('');
-  let token; let nextConfig; let text;
-  try {
-    token = await getValidToken();
-    nextConfig = applyGallerySettings(state.config, collectSettingsForm());
-    text = serializeGalleryConfig(nextConfig);
-    if (text === state.configText) { progress.textContent = '设置没有变化'; return; }
-  } catch (error) { explainFailure(error, progress); return; }
+/* ------------------------------------------------------------------ 全站草稿箱：本机暂存，统一保存并发布 */
 
-  setBusy(true);
-  try {
-    progress.textContent = `正在保存设置到 ${REPO.branch} 分支 config.json…`;
-    const result = await publishCommit({
-      token, owner: REPO.owner, repo: REPO.name, branch: REPO.branch,
-      message: 'Update gallery settings via Gallery admin',
-      files: [{ path: 'config.json', base64: encodeBase64Utf8(text) }],
-      onProgress: (event) => { progress.textContent = event.text; },
-    });
-    progress.textContent = `✅ 设置已提交 ${result.commitSha.slice(0, 7)}，等待自动发布`;
-    showBanner('画廊设置已保存，正在自动构建发布。', 'ok');
-    await loadWorkspace();
-    void watchPublish(result.commitSha);
-  } catch (error) { explainFailure(error, progress); }
-  finally { setBusy(false); }
+function setDraftStatus(message, type = '') {
+  const box = $('draft-status');
+  if (!box) return;
+  box.textContent = message;
+  box.className = type ? `muted is-${type}` : 'muted';
 }
 
-/* ------------------------------------------------------------------ 删除媒体 */
+function resetMediaDrafts() {
+  state.mediaDraftRenames.clear();
+  state.mediaDraftMoves.clear();
+  state.mediaDraftDeletes.clear();
+  state.albumDraftRenames.clear();
+  state.renameTarget = null;
+  const modal = $('rename-modal'); if (modal) modal.hidden = true;
+}
 
-async function handleDelete() {
+/** 站点 / 字体 / 页脚 / 相册顺序与封面是否存在语义差异；表单暂时非法也视为有草稿，由统一保存时报错。 */
+function hasSettingsFormDraft() {
+  if (!state.config) return false;
+  try { return JSON.stringify(applyGallerySettings(state.config, collectSettingsForm())) !== JSON.stringify(state.config); }
+  catch { return true; }
+}
+
+function getGlobalDraftState() {
+  if (!state.config) return { ready: false, total: 0, uploads: 0, renames: 0, moves: 0, deletes: 0, albumRenames: 0, settingsDirty: false };
+  const settingsDirty = hasSettingsFormDraft();
+  const uploads = state.queue.length;
+  const renames = state.mediaDraftRenames.size;
+  const moves = state.mediaDraftMoves.size;
+  const deletes = state.mediaDraftDeletes.size;
+  const albumRenames = state.albumDraftRenames.size;
+  return { ready: true, total: uploads + renames + moves + deletes + albumRenames + (settingsDirty ? 1 : 0), uploads, renames, moves, deletes, albumRenames, settingsDirty };
+}
+
+function updateGlobalDraftUI() {
+  const publishBtn = $('publish-all-btn'); const discardBtn = $('discard-all-btn');
+  if (!publishBtn || !discardBtn) return;
+  const draft = getGlobalDraftState();
+  const signature = draft.ready ? JSON.stringify([draft.uploads, draft.renames, draft.moves, draft.deletes, draft.albumRenames, draft.settingsDirty]) : '';
+  if (state.draftUiSignature !== null && state.draftUiSignature !== signature) setDraftStatus('');
+  state.draftUiSignature = signature;
+  publishBtn.disabled = Boolean(state.busy) || !draft.ready || draft.total === 0;
+  publishBtn.textContent = draft.total ? `统一保存并发布（${draft.total}）` : '统一保存并发布';
+  discardBtn.disabled = Boolean(state.busy) || !draft.ready || (draft.total === 0 && !state.renameTarget);
+  const title = $('draft-bar-title'); const hint = $('draft-bar-hint');
+  if (title) title.textContent = draft.total ? `草稿箱 · ${draft.total} 项待统一发布` : '草稿箱为空';
+  if (hint) {
+    if (!draft.total) hint.textContent = '上传、相册重命名、媒体重命名/移动/删除，以及站点、字体、页脚设置都先记在这里，最后统一推送一次。';
+    else {
+      const parts = [];
+      if (draft.uploads) parts.push(`待上传 ${draft.uploads} 个`);
+      if (draft.albumRenames) parts.push(`待重命名相册 ${draft.albumRenames} 个`);
+      if (draft.renames) parts.push(`待重命名媒体 ${draft.renames} 个`);
+      if (draft.moves) parts.push(`待移动 ${draft.moves} 个`);
+      if (draft.deletes) parts.push(`待删除 ${draft.deletes} 个`);
+      if (draft.settingsDirty) parts.push('站点/字体/页脚/相册设置已修改');
+      parts.push('尚未推送');
+      hint.textContent = parts.join(' · ');
+    }
+  }
+  scheduleDraftPersist();
+}
+
+/* ------------------------------ 草稿本机持久化（IndexedDB；刷新/暂时断网不丢，成功后删除） ------------------------------ */
+
+function draftStorageScope() {
+  if (!state.user || !state.user.login) return '';
+  return `gallery-admin-draft::${REPO.owner}/${REPO.name}@${REPO.branch}::${String(state.user.login).toLowerCase()}`;
+}
+
+function setDraftPersistState(text, kind = '') {
+  const box = $('draft-persist-state');
+  if (!box) return;
+  box.textContent = text;
+  box.className = `draft-persist-state${kind ? ` is-${kind}` : ''}`;
+}
+
+function captureDraftSnapshot() {
+  const draft = getGlobalDraftState();
+  const scope = draftStorageScope();
+  if (!draft.ready || !scope) return null;
+  const form = collectSettingsForm();
+  return {
+    version: 1, savedAt: Date.now(), repository: `${REPO.owner}/${REPO.name}@${REPO.branch}`, user: state.user.login,
+    base: { configText: state.configText, treePaths: state.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path) },
+    total: draft.total, settingsDirty: draft.settingsDirty, settingsForm: draft.settingsDirty ? form : null,
+    albumRenames: Array.from(state.albumDraftRenames.values(), (item) => ({ ...item })),
+    mediaRenames: Array.from(state.mediaDraftRenames.values(), (item) => ({ ...item })),
+    mediaMoves: Array.from(state.mediaDraftMoves.values(), (item) => ({ ...item })),
+    mediaDeletes: Array.from(state.mediaDraftDeletes),
+    uploads: state.queue.map((item) => ({ file: item.file, originalName: item.originalName, safeName: item.safeName, kind: item.kind, size: item.size })),
+    uploadForm: { selected: $('album-select').value || '', newName: $('new-album-name').value || '' },
+  };
+}
+
+async function persistDraftRevision(revision) {
+  if (revision !== draftSaveRevision) return;
+  const scope = draftStorageScope();
+  if (!scope) return;
+  let snapshot;
+  try { snapshot = captureDraftSnapshot(); }
+  catch (error) { setDraftPersistState(`⚠️ 本机暂存快照失败：${errorMessage(error)}`, 'error'); return; }
+  if (!snapshot) return;
+  const task = draftPersistQueue.catch(() => {}).then(async () => {
+    if (revision !== draftSaveRevision) return;
+    try {
+      if (snapshot.total === 0) await deletePersistedDraft(scope);
+      else await savePersistedDraft(scope, snapshot);
+      if (revision !== draftSaveRevision) return;
+      if (snapshot.total === 0) setDraftPersistState('');
+      else setDraftPersistState(`⌛ 已自动暂存到本机 · ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}（未上云）`, 'saved');
+    } catch (error) {
+      if (revision === draftSaveRevision) setDraftPersistState(`⚠️ 本机自动暂存失败：${errorMessage(error)}`, 'error');
+    }
+  });
+  draftPersistQueue = task;
+  await task;
+}
+
+/** 防抖自动保存：任何页签的草稿变化约 180ms 后写入 IndexedDB。 */
+function scheduleDraftPersist() {
+  if (!state.config || !state.user || !state.user.login || state.busy) return;
+  const revision = ++draftSaveRevision;
+  clearTimeout(draftSaveTimer);
+  setDraftPersistState('⌛ 正在自动暂存草稿到本机…', 'saving');
+  draftSaveTimer = setTimeout(() => { draftSaveTimer = null; void persistDraftRevision(revision); }, 180);
+}
+
+async function clearPersistedDraft() {
+  clearTimeout(draftSaveTimer); draftSaveTimer = null;
+  ++draftSaveRevision;
+  const scope = draftStorageScope();
+  const task = draftPersistQueue.catch(() => {}).then(async () => { if (scope) await deletePersistedDraft(scope); });
+  draftPersistQueue = task;
+  try { await task; setDraftPersistState(''); }
+  catch (error) { setDraftPersistState(`⚠️ 清理本机草稿记录失败：${errorMessage(error)}`, 'error'); }
+}
+
+/** 把草稿快照中的表单值放回页面（不访问网络）；用于刷新后恢复未发布设置。 */
+function applySettingsFormValues(form) {
+  const text = (value) => typeof value === 'string' ? value : value == null ? '' : String(value);
+  $('setting-title').value = text(form.title);
+  $('setting-footer').value = text(form.footer);
+  $('setting-footer-link').value = text(form.footerLink);
+  $('setting-favicon').value = text(form.favicon);
+  updateFaviconPreview($('setting-favicon').value);
+  const yearMatch = text(form.startDate).trim().match(/^(\d{4})/);
+  $('setting-start-date').value = yearMatch ? yearMatch[1] : '';
+  const order = Array.isArray(form.albumOrder) ? form.albumOrder : [];
+  state.albumOrderDraft = mergeAlbumOrder(order, state.albums);
+  const savedOrder = new Set(order);
+  state.albumOrderUnlisted = new Set(savedOrder.size ? state.albumOrderDraft.filter((name) => !savedOrder.has(name)) : []);
+  renderAlbumOrderEditor();
+  state.fontsDraft = cloneSiteFonts(form.fonts || defaultSiteFonts());
+  renderFontsEditor();
+  const social = form.footerSocial && typeof form.footerSocial === 'object' ? form.footerSocial : defaultFooterSocial();
+  state.footerDraft = { secondLineEnabled: social.secondLineEnabled !== false, links: cloneFooterLinks(Array.isArray(social.links) ? social.links : defaultFooterSocial().links) };
+  $('footer-second-line-enabled').checked = state.footerDraft.secondLineEnabled;
+  renderFooterEditor();
+}
+
+/** 登录并读取云端基线后恢复本机草稿；与最新仓库基线冲突的条目跳过并提示，不强行覆盖。 */
+async function restorePersistedDraft() {
+  if (state.hasRestoredDraft) return 0;
+  state.hasRestoredDraft = true;
+  const scope = draftStorageScope();
+  if (!scope) return 0;
+  let saved;
+  try { await draftPersistQueue.catch(() => {}); saved = await loadPersistedDraft(scope); }
+  catch (error) { console.warn('读取本机草稿失败：', error); setDraftPersistState(`⚠️ 无法读取本机草稿：${errorMessage(error)}`, 'error'); return 0; }
+  if (!saved || saved.version !== 1 || typeof saved !== 'object') return 0;
+  const warnings = []; let restored = false;
+  const actualPaths = new Set(state.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path));
+  const actualAlbums = new Set(state.albums.map((album) => album.name));
+  if (saved.settingsForm && saved.base && saved.base.configText === state.configText) {
+    try { applySettingsFormValues(saved.settingsForm); restored = true; }
+    catch (error) { warnings.push(`站点/字体/页脚草稿恢复失败：${errorMessage(error)}`); }
+  } else if (saved.settingsForm) warnings.push('站点/字体/页脚设置：云端配置已变化，旧设置草稿未恢复');
+  if (Array.isArray(saved.albumRenames)) {
+    for (const item of saved.albumRenames) {
+      if (!item || typeof item !== 'object' || typeof item.oldName !== 'string' || typeof item.newName !== 'string' || !actualAlbums.has(item.oldName)) continue;
+      try {
+        if (Array.from(state.albumDraftRenames.values()).some((draft) => draft.oldName !== item.oldName && draft.newName.toLowerCase() === item.newName.toLowerCase())) continue;
+        const planned = planAlbumRename(item.oldName, item.newName, state.tree);
+        state.albumDraftRenames.set(item.oldName, { oldName: item.oldName, newName: planned.newName }); restored = true;
+      } catch { warnings.push(`相册重命名草稿“${item.oldName}”未恢复：目标名称已变化`); }
+    }
+  }
+  if (Array.isArray(saved.mediaRenames)) {
+    for (const item of saved.mediaRenames) {
+      if (!item || typeof item !== 'object' || !actualPaths.has(item.oldPath) || typeof item.newPath !== 'string' || typeof item.newName !== 'string' || typeof item.album !== 'string' || typeof item.oldName !== 'string' || state.albumDraftRenames.has(item.album)) continue;
+      state.mediaDraftRenames.set(item.oldPath, { type: 'rename', album: item.album, oldName: item.oldName, oldPath: item.oldPath, newName: item.newName, newPath: item.newPath }); restored = true;
+    }
+  }
+  if (Array.isArray(saved.mediaDeletes)) {
+    for (const path of saved.mediaDeletes) if (typeof path === 'string' && actualPaths.has(path) && !state.mediaDraftRenames.has(path) && !state.albumDraftRenames.has(path.split('/')[0])) { state.mediaDraftDeletes.add(path); restored = true; }
+  }
+  if (Array.isArray(saved.mediaMoves)) {
+    let restoredMoves = 0;
+    for (const item of saved.mediaMoves) {
+      if (!item || typeof item !== 'object' || !actualPaths.has(item.oldPath) || state.mediaDraftRenames.has(item.oldPath) || state.mediaDraftDeletes.has(item.oldPath) || state.albumDraftRenames.has(item.album) || state.albumDraftRenames.has(item.targetAlbum) || typeof item.newPath !== 'string' || typeof item.targetAlbum !== 'string') continue;
+      if (!['suffix', 'overwrite', 'skip'].includes(item.conflictPolicy || 'suffix')) continue;
+      state.mediaDraftMoves.set(item.oldPath, { ...item }); restoredMoves += 1;
+    }
+    if (restoredMoves) { normalizeMediaMoveDrafts(); if (state.mediaDraftMoves.size) restored = true; }
+  }
+  const up = saved.uploadForm && typeof saved.uploadForm === 'object' ? saved.uploadForm : {};
+  if (Array.isArray(saved.uploads)) {
+    for (const item of saved.uploads) {
+      if (!item || !item.file || typeof item.file.size !== 'number' || typeof item.safeName !== 'string' || !mediaKind(item.safeName)) continue;
+      if (state.queue.length >= MAX_BATCH_FILES) break;
+      state.queue.push({ file: item.file, originalName: item.originalName || item.file.name || item.safeName, safeName: item.safeName, kind: mediaKind(item.safeName), size: item.size || item.file.size });
+      restored = true;
+    }
+  }
+  const wantedAlbum = typeof up.selected === 'string' && up.selected !== '__new__' && actualAlbums.has(up.selected) && !state.albumDraftRenames.has(up.selected) ? up.selected : null;
+  renderAlbumSelect(wantedAlbum);
+  if (up.selected === '__new__') { $('album-select').value = '__new__'; syncNewAlbumVisibility(); }
+  $('new-album-name').value = typeof up.newName === 'string' ? up.newName : '';
+  const total = restored ? getGlobalDraftState().total : 0;
+  if (total > 0) {
+    state.draftUiSignature = null; state.lastPublished = null; state.renameTarget = null;
+    renderAlbumSelect(wantedAlbum || (up.selected === '__new__' ? '__new__' : null));
+    if (up.selected === '__new__') { $('album-select').value = '__new__'; syncNewAlbumVisibility(); }
+    renderQueue(); renderLibrary(); renderCovers();
+    updateActionButtons();
+    setDraftStatus(`已从本机浏览器恢复 ${total} 项未发布草稿，上次自动保存于 ${new Date(saved.savedAt || Date.now()).toLocaleString('zh-CN', { hour12: false })}。草稿只保存在本机，尚未上云；请点击“统一保存并发布”。`, 'success');
+    setDraftPersistState('⌛ 已从本机恢复草稿（未上云）', 'saved');
+    if (warnings.length) showBanner(`已恢复部分草稿；${warnings.join('；')}。`, 'warn');
+    return total;
+  }
+  if (warnings.length) showBanner(`部分本机草稿未能恢复：${warnings.join('；')}。`, 'warn');
+  return 0;
+}
+
+/* ------------------------------ 媒体草稿：重命名 / 移动 / 删除，全部可撤销 ------------------------------ */
+
+function handleDelete() {
+  if (state.busy) return;
+  $('upload-progress').textContent = '';
+  const checked = Array.from(document.querySelectorAll('#albums-library .delete-check:checked'));
+  if (!checked.length) return;
+  const allowed = new Set(state.albums.filter((album) => !state.albumDraftRenames.has(album.name)).flatMap((album) => album.files.map((file) => file.path)));
+  const paths = checked.map((box) => box.value).filter((path) => allowed.has(path));
+  if (!paths.length) { showBanner('没有可标记删除的媒体文件', 'warn'); return; }
+  let droppedRenames = 0;
+  for (const path of paths) {
+    if (state.mediaDraftRenames.delete(path)) droppedRenames += 1;
+    state.mediaDraftDeletes.add(path);
+    if (state.renameTarget && state.renameTarget.path === path) state.renameTarget = null;
+  }
+  normalizeMediaMoveDrafts();
+  showBanner(''); renderLibrary();
+  setDraftStatus(`已标记 ${paths.length} 个媒体待删除，尚未推送。${droppedRenames ? `其中 ${droppedRenames} 个同时取消了待重命名草稿（删除优先）。` : ''}可继续移动、重命名或标记其它媒体，最后统一保存。`, '');
+}
+
+/** 将勾选媒体加入跨相册移动草稿；目标与同名策略来自内容管理工具栏，不立即推送。 */
+function handleMoveSelected() {
   if (state.busy) return;
   const checked = Array.from(document.querySelectorAll('#albums-library .delete-check:checked'));
   if (!checked.length) return;
-  const allowed = new Set(state.tree.filter((entry) => entry.type === 'blob' && mediaKind(entry.path.split('/').pop() || '')).map((entry) => entry.path));
-  const paths = checked.map((box) => box.value).filter((path) => allowed.has(path));
-  if (!paths.length) { showBanner('没有可删除的媒体文件', 'warn'); return; }
-  const totalBytes = checked.reduce((sum, box) => sum + Number(box.dataset.size || 0), 0);
-  if (!window.confirm(`确定删除所选的 ${paths.length} 个媒体吗？\n合计 ${formatBytes(totalBytes)}。\n\n删除会提交到当前内容分支并立即触发重新发布。`)) return;
+  const targetName = $('library-move-target').value;
+  if (!targetName || !state.albums.some((album) => album.name === targetName) || state.albumDraftRenames.has(targetName)) { showBanner('请选择有效的目标相册', 'error'); return; }
+  const conflictPolicy = $('library-move-conflict') ? $('library-move-conflict').value : 'suffix';
+  const policyLabel = conflictPolicy === 'overwrite' ? '覆盖移动' : conflictPolicy === 'skip' ? '放弃同名移动' : '追加名称移动';
+  const records = new Map(state.albums.flatMap((album) => album.files.map((file) => [file.path, { album, file }])));
+  const existingPaths = state.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path);
+  const plannedMoves = [...state.mediaDraftMoves.values()];
+  const staged = []; let skipped = 0; let conflictSkipped = 0;
+  try {
+    for (const box of checked) {
+      const record = records.get(box.value);
+      if (!record) continue;
+      if (state.albumDraftRenames.has(record.album.name)) throw new Error(`相册“${record.album.name}”正在重命名草稿中，暂不能移动其中的媒体`);
+      if (state.mediaDraftRenames.has(record.file.path)) throw new Error(`媒体“${record.file.name}”还有待重命名草稿，请先撤销重命名再移动`);
+      if (record.album.name === targetName) { skipped += 1; continue; }
+      const draft = planGalleryMediaMove({ sourceAlbum: record.album.name, fileName: record.file.name, targetAlbum: targetName, existingPaths, renames: state.mediaDraftRenames, moves: plannedMoves, conflictPolicy });
+      if (!draft) { if (conflictPolicy === 'skip') conflictSkipped += 1; continue; }
+      plannedMoves.push(draft); staged.push(draft);
+    }
+  } catch (error) { showBanner(errorMessage(error), 'error'); setDraftStatus(errorMessage(error), 'error'); return; }
+  if (!staged.length) {
+    const targetTitle = albumDisplayName(targetName);
+    const message = conflictSkipped
+      ? `所选媒体在目标相册“${targetTitle}”存在同名文件，已执行“${policyLabel}”：放弃 ${conflictSkipped} 个，没有加入移动草稿。${skipped ? `另有 ${skipped} 个已经在目标相册。` : ''}`
+      : `所选 ${skipped} 个媒体已经在目标相册“${targetTitle}”中，无需移动。`;
+    showBanner(message, 'info'); setDraftStatus(message, ''); return;
+  }
+  for (const draft of staged) state.mediaDraftMoves.set(draft.oldPath, draft);
+  const overwrites = staged.filter((draft) => draft.overwrite);
+  const renamedDrafts = staged.filter((draft) => draft.newName !== draft.oldName && !draft.overwrite);
+  const notes = [];
+  if (skipped) notes.push(`${skipped} 个已在目标相册，已跳过`);
+  if (conflictSkipped) notes.push(`${conflictSkipped} 个同名已放弃移动`);
+  if (overwrites.length) notes.push(`${overwrites.length} 个将覆盖目标同名原文件（${overwrites.map((d) => d.newName).join('、')}）`);
+  if (renamedDrafts.length) notes.push(`${renamedDrafts.length} 个同名将自动追加后缀（${renamedDrafts.map((d) => d.newName).join('、')}）`);
+  const extra = notes.length ? `；${notes.join('；')}` : '';
+  showBanner(`已将 ${staged.length} 个媒体加入待移动到“${albumDisplayName(targetName)}”的草稿（同名策略：${policyLabel}）${extra}。尚未推送，可在底部草稿箱统一保存并发布。`, overwrites.length ? 'warn' : 'ok');
+  renderLibrary();
+  setDraftStatus(`已暂存 ${staged.length} 个媒体移动到“${albumDisplayName(targetName)}”${extra}。可继续操作其它媒体或设置，最后统一发布。`, '');
+}
+
+function mediaDraftNameList(names, max = 5) {
+  const shown = names.slice(0, max).join('、');
+  return names.length > max ? `${shown} 等 ${names.length} 个` : shown;
+}
+
+function handleDiscardAllDrafts() {
+  if (state.busy) return;
+  const draft = getGlobalDraftState();
+  if (!draft.total && !state.renameTarget) return;
+  const lines = ['确定清空整个草稿箱吗？', ''];
+  if (draft.uploads) lines.push(`• 放弃 ${draft.uploads} 个待上传媒体`);
+  if (draft.albumRenames) lines.push(`• 放弃 ${draft.albumRenames} 个相册重命名草稿`);
+  if (draft.renames) lines.push(`• 放弃 ${draft.renames} 个待重命名媒体草稿`);
+  if (draft.moves) lines.push(`• 放弃 ${draft.moves} 个待移动媒体草稿`);
+  if (draft.deletes) lines.push(`• 放弃 ${draft.deletes} 个待删除媒体草稿`);
+  if (draft.settingsDirty) lines.push('• 恢复站点、字体、页脚、相册顺序与封面设置');
+  lines.push('', '只会恢复本地界面，不会修改 GitHub，也不会影响已经发布的内容。');
+  if (!window.confirm(lines.join('\n'))) return;
+  state.queue = []; state.lastPublished = null;
+  $('new-album-name').value = '';
+  resetMediaDrafts();
+  fillSettingsForm();
+  renderAlbumSelect(); renderCovers(); renderQueue(); renderLibrary();
+  showBanner(''); state.draftUiSignature = null;
+  void clearPersistedDraft();
+  updateActionButtons();
+  setDraftStatus('草稿箱已清空，所有内容恢复为上次保存状态，本机自动保存的草稿也已删除。', '');
+}
+
+/** 草稿箱唯一出口：一次校验、一次确认、一次 publishCommit；设置、相册重命名、上传、媒体重命名/移动/删除统一提交。 */
+async function handlePublishAllDrafts() {
+  if (state.busy) return;
   showBanner('');
-  let token;
-  try { token = await getValidToken(); } catch (error) { explainFailure(error); return; }
+  let prepared;
+  try {
+    if (!state.config) throw new Error('后台配置尚未加载完成，请稍后重试');
+    const before = getGlobalDraftState();
+    if (!before.total) { setDraftStatus('草稿箱为空，没有需要推送的更改。', ''); return; }
+    const existingPaths = state.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path);
+    let mediaPlan = null;
+    if (state.mediaDraftRenames.size || state.mediaDraftMoves.size || state.mediaDraftDeletes.size) {
+      mediaPlan = buildGalleryMediaPlan({ existingPaths, renames: state.mediaDraftRenames, moves: state.mediaDraftMoves, deletions: state.mediaDraftDeletes });
+    }
+    const albumPlans = [];
+    for (const draft of state.albumDraftRenames.values()) {
+      if (albumHasPendingMediaChanges(draft.oldName) || state.queue.length && $('album-select').value === draft.oldName) throw new Error(`相册“${draft.oldName}”的同时存在上传或媒体草稿，请先处理后再发布`);
+      albumPlans.push(planAlbumRename(draft.oldName, draft.newName, state.tree));
+    }
+    let uploadTarget = null;
+    if (state.queue.length) {
+      const selected = $('album-select').value;
+      if (selected === '__new__') {
+        uploadTarget = sanitizeAlbumName($('new-album-name').value);
+        const lower = uploadTarget.toLowerCase();
+        if (state.albums.some((album) => album.name.toLowerCase() === lower)) throw new Error(`相册“${uploadTarget}”已经存在，请在上传到相册中直接选择它`);
+        if (albumPlans.some((plan) => plan.to.toLowerCase() === lower)) throw new Error(`新相册名“${uploadTarget}”与待重命名的目标相册冲突，请换一个名称`);
+      } else {
+        if (!state.albums.some((album) => album.name === selected)) throw new Error('上传目标相册已不存在，请重新选择');
+        if (state.albumDraftRenames.has(selected)) throw new Error(`相册“${selected}”正在重命名草稿中，不能同时接收上传；请先撤销该相册重命名或改选其它相册`);
+        uploadTarget = selected;
+      }
+    }
+    // 先应用设置表单，再按草稿把封面引用和相册排序键迁移到新名称；内容重命名不改变媒体字节。
+    let nextConfig = applyGallerySettings(state.config, collectSettingsForm());
+    for (const plan of albumPlans) nextConfig = migrateRenamedPaths(nextConfig, plan.from, plan.to);
+    for (const op of mediaPlan ? mediaPlan.operations : []) nextConfig = migrateRenamedPaths(nextConfig, op.oldPath, op.newPath);
+    const configText = serializeGalleryConfig(nextConfig);
+    const configChanged = configText !== state.configText;
+    const reservedPaths = new Set(existingPaths);
+    for (const plan of albumPlans) for (const rename of plan.renames) reservedPaths.add(rename.to);
+    for (const op of mediaPlan ? mediaPlan.operations : []) reservedPaths.add(op.newPath);
+    const plannedUploads = [];
+    for (const item of state.queue) {
+      const safeName = sanitizeFileName(item.safeName);
+      const unique = uniqueMediaPath(uploadTarget, safeName, reservedPaths);
+      reservedPaths.add(unique.path);
+      plannedUploads.push({ path: unique.path, name: unique.name, item });
+    }
+    const fileByPath = new Map(state.albums.flatMap((album) => album.files.map((file) => [file.path, file])));
+    const treeRenames = [];
+    for (const plan of albumPlans) for (const rename of plan.renames) treeRenames.push(rename);
+    for (const op of mediaPlan ? mediaPlan.operations : []) {
+      const source = fileByPath.get(op.oldPath);
+      if (!source || !source.sha) throw new Error(`缺少原媒体“${op.oldName}”的内容标识，请刷新内容后重试`);
+      treeRenames.push({ from: op.oldPath, to: op.newPath, sha: source.sha });
+    }
+    if (treeRenames.length > 1000) throw new Error('单次草稿最多重命名/移动 1000 个文件，请分批发布');
+    if ((configChanged ? 1 : 0) + plannedUploads.length > MAX_BATCH_FILES + 1) throw new Error(`单次最多提交 ${MAX_BATCH_FILES} 个上传媒体以及 1 份配置，请减少本批上传数量`);
+    prepared = { before, mediaPlan, albumPlans, plannedUploads, uploadTarget, nextConfig, configText, configChanged, treeRenames, explicitDeletions: mediaPlan ? mediaPlan.deletedPaths : [] };
+  } catch (error) {
+    setDraftStatus(`❌ ${errorMessage(error)}`, 'error'); showBanner(errorMessage(error), 'error'); return;
+  }
+  const { mediaPlan, albumPlans, plannedUploads, uploadTarget, treeRenames, explicitDeletions } = prepared;
+  const lines = ['确定把草稿箱中的全部更改统一保存并发布吗？', ''];
+  if (prepared.configChanged) lines.push(`• 站点 / 字体 / 页脚 / 相册设置 → config.json（同时同步 ${treeRenames.length ? '重命名涉及的封面与排序引用' : '配置'}）`);
+  if (albumPlans.length) lines.push(`• 重命名 ${albumPlans.length} 个相册：${mediaDraftNameList(albumPlans.map((plan) => `${plan.from} → ${plan.to}`), 4)}`);
+  if (mediaPlan && mediaPlan.renameCount) lines.push(`• 重命名 ${mediaPlan.renameCount} 个媒体：${mediaDraftNameList(mediaPlan.renameOperations.map((op) => `${op.oldName} → ${op.newName}`))}`);
+  if (mediaPlan && mediaPlan.moveCount) lines.push(`• 移动 ${mediaPlan.moveCount} 个媒体：${mediaDraftNameList(mediaPlan.moveOperations.map((op) => `${op.oldName} → ${op.targetAlbum}/${op.newName}${op.overwrite ? '（覆盖）' : ''}`))}`);
+  if (mediaPlan && mediaPlan.deleteCount) lines.push(`• 删除 ${mediaPlan.deleteCount} 个媒体：${mediaDraftNameList(mediaPlan.deletedPaths.map((path) => path.split('/').pop()))}`);
+  if (plannedUploads.length) lines.push(`• 上传 ${plannedUploads.length} 个媒体 → ${uploadTarget}：${mediaDraftNameList(plannedUploads.map((file) => file.name))}`);
+  if (mediaPlan && mediaPlan.overwrittenDeletes.length) lines.push(`  （其中 ${mediaPlan.overwrittenDeletes.length} 个已标记删除的同名旧文件将由同批重命名/移动直接覆盖）`);
+  lines.push('', `以上全部更改只发起一次 Git 提交到 ${REPO.branch} 分支，推送后自动重新构建发布；重命名、移动或删除前的旧链接会失效。`);
+  if (!window.confirm(lines.join('\n'))) return;
   setBusy(true);
   try {
+    let token;
+    try { token = await getValidToken(); }
+    catch (error) { explainFailure(error); setDraftStatus(`❌ ${errorMessage(error)}`, 'error'); return; }
+    const files = [];
+    if (prepared.configChanged) files.push({ path: 'config.json', base64: encodeBase64Utf8(prepared.configText) });
+    for (let i = 0; i < plannedUploads.length; i++) {
+      const file = plannedUploads[i];
+      const step = `读取上传草稿 ${i + 1}/${plannedUploads.length}：${file.name} → ${uploadTarget}`;
+      setDraftStatus(step); setPublishStatus('publishing', step);
+      files.push({ path: file.path, base64: await fileToBase64(file.item.file) });
+    }
+    const messageParts = [];
+    if (prepared.configChanged) messageParts.push('update settings');
+    if (albumPlans.length) messageParts.push(`rename ${albumPlans.length} album${albumPlans.length > 1 ? 's' : ''}`);
+    if (plannedUploads.length) messageParts.push(`upload ${plannedUploads.length} media`);
+    if (mediaPlan && mediaPlan.renameCount) messageParts.push(`rename ${mediaPlan.renameCount} media`);
+    if (mediaPlan && mediaPlan.moveCount) messageParts.push(`move ${mediaPlan.moveCount} media`);
+    if (mediaPlan && mediaPlan.deleteCount) messageParts.push(`delete ${mediaPlan.deleteCount} media`);
+    const message = `Draft box: ${messageParts.join(', ')} via Gallery admin`;
+    const stepAll = treeRenames.length ? `正在提交草稿箱：${plannedUploads.length} 个上传、${treeRenames.length} 个重命名/移动、${explicitDeletions.length} 个删除…` : '正在一次提交草稿箱全部更改…';
+    setDraftStatus(stepAll); setPublishStatus('publishing', stepAll);
     const result = await publishCommit({
-      token, owner: REPO.owner, repo: REPO.name, branch: REPO.branch,
-      message: `Delete ${paths.length} media file${paths.length > 1 ? 's' : ''} via Gallery admin`,
-      deletions: paths,
-      onProgress: (event) => setPublishStatus('publishing', event.text),
+      token, owner: REPO.owner, repo: REPO.name, branch: REPO.branch, message, files,
+      renames: treeRenames, deletions: explicitDeletions,
+      onProgress: (event) => { setPublishStatus('publishing', event.text); setDraftStatus(event.text); },
     });
-    showBanner(`已删除 ${paths.length} 个媒体并提交 ${result.commitSha.slice(0, 7)}，正在自动重新发布。`, 'ok');
-    await loadWorkspace();
+    const short = result.commitSha.slice(0, 7);
+    const uploadCount = plannedUploads.length; const uploadAlbumName = uploadCount ? uploadTarget : null;
+    state.queue = []; state.lastPublished = uploadCount ? { uploads: uploadCount, uploadAlbum: uploadAlbumName } : null;
+    resetMediaDrafts(); state.draftUiSignature = null;
+    await clearPersistedDraft();
+    const summary = [];
+    if (prepared.configChanged) summary.push('站点设置已更新');
+    if (albumPlans.length) summary.push(`重命名相册 ${albumPlans.length} 个`);
+    if (mediaPlan && mediaPlan.renameCount) summary.push(`重命名媒体 ${mediaPlan.renameCount} 个`);
+    if (mediaPlan && mediaPlan.moveCount) summary.push(`移动媒体 ${mediaPlan.moveCount} 个`);
+    if (mediaPlan && mediaPlan.deleteCount) summary.push(`删除媒体 ${mediaPlan.deleteCount} 个`);
+    if (uploadCount) summary.push(`上传 ${uploadCount} 个媒体到 ${uploadAlbumName}`);
+    setDraftStatus(`✅ 已统一提交 ${short}，等待自动发布`, 'success');
+    showBanner(`已从草稿箱统一提交 ${short}：${summary.join('、') || '更改已提交'}。正在自动构建发布。`, 'ok');
+    try { await loadWorkspace(uploadAlbumName); }
+    catch (refreshError) { console.warn('草稿已提交但刷新内容失败：', refreshError); showBanner(`✅ 已从草稿箱提交 ${short}，但刷新后台内容失败：${errorMessage(refreshError)}。请稍后点“刷新内容”，不要重复提交。`, 'warn'); }
     void watchPublish(result.commitSha);
-  } catch (error) { explainFailure(error); }
-  finally { setBusy(false); }
+  } catch (error) {
+    const detail = errorMessage(error); explainFailure(error);
+    setDraftStatus(state.token ? `❌ ${detail}（草稿箱内容完整保留，可修正后重试）` : `❌ ${detail}`, 'error');
+    updateActionButtons();
+  } finally { setBusy(false); }
+}
+
+/** 刷新仓库前确认并清空本地草稿；可选清理本站旧 Service Worker/cache（如果存在）。 */
+async function refreshAdminContent() {
+  if (state.busy) return;
+  const pending = getGlobalDraftState();
+  if ((pending.total || state.renameTarget) && !window.confirm(`草稿箱还有 ${pending.total} 项未保存的更改${state.renameTarget ? '（以及正在编辑的名称）' : ''}。\n\n刷新内容会放弃整个本地草稿箱并重新读取仓库，不会推送这些草稿。确定继续刷新吗？`)) return;
+  if (pending.total || state.renameTarget) {
+    state.queue = []; state.lastPublished = null; resetMediaDrafts(); state.draftUiSignature = null; setDraftStatus('');
+    await clearPersistedDraft();
+  }
+  setBusy(true);
+  try { await loadWorkspace(); showBanner(`已刷新 ${REPO.branch} 分支内容`, 'info'); }
+  catch (error) { explainFailure(error); } finally { setBusy(false); }
 }
 
 /* ------------------------------------------------------------------ 启动 */
@@ -1218,9 +1773,21 @@ function bindEvents() {
   ['dragenter', 'dragover'].forEach((name) => zone.addEventListener(name, (event) => { event.preventDefault(); zone.classList.add('drag-over'); }));
   ['dragleave', 'drop'].forEach((name) => zone.addEventListener(name, (event) => { event.preventDefault(); zone.classList.remove('drag-over'); }));
   zone.addEventListener('drop', (event) => { if (event.dataTransfer && event.dataTransfer.files) addFiles(event.dataTransfer.files); });
-  $('upload-btn').addEventListener('click', handleUpload);
-  $('settings-form').addEventListener('submit', handleSaveSettings);
+  $('upload-btn').addEventListener('click', () => {
+    const box = $('draft-save-bar'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (state.queue.length) setDraftStatus(`已把 ${state.queue.length} 个媒体保存在本地上传草稿中，可继续添加或切换其它页面；最后点击“统一保存并发布”。`, '');
+  });
+  $('settings-form').addEventListener('submit', (event) => {
+    event.preventDefault(); updateGlobalDraftUI();
+    setDraftStatus('表单修改已保存在本地草稿箱，请点击底部“统一保存并发布”推送全部更改。', '');
+  });
   $('delete-btn').addEventListener('click', handleDelete);
+  $('move-media-btn').addEventListener('click', handleMoveSelected);
+  $('library-move-target').addEventListener('change', updateActionButtons);
+  $('publish-all-btn').addEventListener('click', () => { void handlePublishAllDrafts(); });
+  $('discard-all-btn').addEventListener('click', handleDiscardAllDrafts);
+  $('dashboard').addEventListener('input', () => { if (!state.busy) updateGlobalDraftUI(); });
+  $('dashboard').addEventListener('change', () => { if (!state.busy) updateGlobalDraftUI(); });
   $('select-all-media').addEventListener('change', (event) => {
     if (state.busy) return;
     document.querySelectorAll('#albums-library .delete-check').forEach((box) => { box.checked = event.target.checked; });
@@ -1231,20 +1798,17 @@ function bindEvents() {
   $('rename-cancel').addEventListener('click', closeRenameModal);
   $('rename-modal-close').addEventListener('click', closeRenameModal);
   document.querySelectorAll('[data-rename-close]').forEach((node) => node.addEventListener('click', closeRenameModal));
-  $('refresh-btn').addEventListener('click', async () => {
-    if (state.busy) return;
-    setBusy(true);
-    try { await loadWorkspace(); showBanner(`已刷新 ${REPO.branch} 分支内容`, 'info'); }
-    catch (error) { explainFailure(error); } finally { setBusy(false); }
-  });
+  $('refresh-btn').addEventListener('click', () => { void refreshAdminContent(); });
   $('setting-favicon').addEventListener('input', (event) => updateFaviconPreview(event.target.value));
   $('footer-second-line-enabled').addEventListener('change', (event) => {
     state.footerDraft.secondLineEnabled = event.target.checked;
+    updateGlobalDraftUI();
   });
   $('reset-album-order').addEventListener('click', () => {
     if (state.busy) return;
     state.albumOrderDraft = defaultAlbumOrder();
     renderAlbumOrderEditor();
+    updateGlobalDraftUI();
   });
   $('add-footer-link').addEventListener('click', () => {
     if (state.busy || !state.footerDraft) return;
@@ -1325,8 +1889,9 @@ async function boot() {
     try {
       await loadFooterIcons();
       await loadWorkspace();
+      const restoredDraftTotal = await restorePersistedDraft();
       if (scopeWarning) showBanner(scopeWarning, 'warn');
-      else showBanner(`已登录 @${user.login}，内容来自 ${REPO.owner}/${REPO.name} 的 ${REPO.branch} 分支。`, 'info');
+      else if (!restoredDraftTotal) showBanner(`已登录 @${user.login}，内容来自 ${REPO.owner}/${REPO.name} 的 ${REPO.branch} 分支。可上传、重命名、移动或删除媒体并修改设置，所有更改先进入草稿箱，统一保存后自动构建发布。`, 'info');
     }
     catch (error) { explainFailure(error); }
     finally { setBusy(false); }

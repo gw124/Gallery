@@ -266,18 +266,23 @@ class AdminBuildTests(GalleryTestBase):
             self.build()
         out = self.root / 'build_output' / 'admin'
         for name in ('index.html', 'admin.css', 'admin.mjs', 'config.js',
-                     'lib/github.mjs', 'lib/settings.mjs', 'lib/footer-settings.mjs', 'lib/font-settings.mjs'):
+                     'lib/github.mjs', 'lib/settings.mjs', 'lib/footer-settings.mjs', 'lib/font-settings.mjs',
+                     'lib/media-batch.mjs', 'lib/draft-store.mjs'):
             self.assertTrue((out / name).is_file(), name)
         # 后台 HTML 与 ES Modules 使用内容指纹版本，避免 CDN 返回旧字体逻辑或旧 UI
         admin_html = (out / 'index.html').read_text(encoding='utf-8')
         self.assertRegex(admin_html, r'href="\./admin\.css\?v=[0-9a-f]{12}"')
         self.assertRegex(admin_html, r'src="\./config\.js\?v=[0-9a-f]{12}"')
         self.assertRegex(admin_html, r'src="\./admin\.mjs\?v=[0-9a-f]{12}"')
-        # 后台分区版面：五个独立标签页 + 共用保存条；所有页面仍读写同一份仓库内容
+        # 后台分区版面：五个独立标签页 + 全站草稿箱；所有页面仍读写同一份仓库内容
         for tab in ('upload', 'site', 'fonts', 'footer', 'content'):
             self.assertIn(f'data-admin-tab="{tab}"', admin_html)
             self.assertIn(f'data-view="{tab}"', admin_html)
-        self.assertIn('id="settings-save-bar"', admin_html)
+        self.assertIn('id="draft-save-bar"', admin_html)
+        self.assertIn('id="publish-all-btn"', admin_html)
+        self.assertIn('id="discard-all-btn"', admin_html)
+        self.assertNotIn('id="settings-save-bar"', admin_html)
+        self.assertNotIn('id="save-settings-btn"', admin_html)
         self.assertEqual(admin_html.count('role="tabpanel"'), 5)
         # 独立登录页已取消：/admin/ 未登录时直接前往 GitHub 授权
         self.assertNotIn('id="login-view"', admin_html)
@@ -287,6 +292,9 @@ class AdminBuildTests(GalleryTestBase):
         self.assertIn('id="selection-summary"', admin_html)
         self.assertIn('id="rename-modal"', admin_html)
         self.assertIn('id="rename-input"', admin_html)
+        self.assertIn('id="move-media-btn"', admin_html)
+        self.assertIn('id="library-move-target"', admin_html)
+        self.assertIn('id="library-move-conflict"', admin_html)
         self.assertIn('id="album-order-list"', admin_html)
         self.assertIn('id="setting-favicon"', admin_html)
         self.assertIn('id="favicon-preview"', admin_html)
@@ -300,13 +308,21 @@ class AdminBuildTests(GalleryTestBase):
         self.assertIn("showBanner('正在前往 GitHub 授权…', 'info');", admin_js)
         self.assertNotIn("$('login-btn')", admin_js)
         self.assertIn('function handleRenameSubmit(event)', admin_js)
-        self.assertIn('planAlbumRename(target.album, input, state.tree)', admin_js)
+        self.assertIn('planAlbumRename(old, safe, state.tree)', admin_js)
         self.assertIn('reorderAlbumOrder(dragged, name, after)', admin_js)
         self.assertIn('order-new-badge', admin_js)
+        self.assertIn('function handleMoveSelected()', admin_js)
+        self.assertIn('async function handlePublishAllDrafts()', admin_js)
+        self.assertIn('function restorePersistedDraft()', admin_js)
+        self.assertNotIn('async function handleUpload()', admin_js)
+        self.assertNotIn('async function handleSaveSettings(', admin_js)
+        self.assertNotIn('async function handleDelete()', admin_js)
         self.assertNotIn('setting-album-sort', admin_js)
         self.assertNotIn('ALBUM_SORT_HINTS', admin_js)
         self.assertRegex(admin_js, r"from '\./lib/github\.mjs\?v=[0-9a-f]{12}'")
         self.assertRegex(admin_js, r"from '\./lib/font-settings\.mjs\?v=[0-9a-f]{12}'")
+        self.assertRegex(admin_js, r"from '\./lib/media-batch\.mjs\?v=[0-9a-f]{12}'")
+        self.assertRegex(admin_js, r"from '\./lib/draft-store\.mjs\?v=[0-9a-f]{12}'")
         settings_js = (out / 'lib/settings.mjs').read_text(encoding='utf-8')
         self.assertRegex(settings_js, r"from '\./font-settings\.mjs\?v=[0-9a-f]{12}'")
         script = (out / 'config.js').read_text(encoding='utf-8')
