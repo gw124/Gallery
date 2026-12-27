@@ -269,7 +269,7 @@ class GuestUploadRenderingTests(GalleryTestBase):
         config, text = self.guest_config(out)
         self.assertEqual(config['albums'], [])
         self.assertEqual(config['maxFileMB'], 25)
-        self.assertEqual(config['maxFilesPerBatch'], 10)
+        self.assertEqual(config['maxFilesPerBatch'], 30)
         self.assertNotIn('pbkdf2', text)
         self.assertNotIn('GALLERYY_GUEST', text)
         for name in ('index.html', 'guest-upload.css', 'guest-upload.mjs', 'config.js'):
@@ -401,6 +401,8 @@ class AdminBuildTests(GalleryTestBase):
         self.assertIn('reorderAlbumOrder(dragged, name, after)', admin_js)
         self.assertIn('order-new-badge', admin_js)
         self.assertIn('function handleMoveSelected()', admin_js)
+        self.assertIn('queue-album-select', admin_js)
+        self.assertIn('每个文件会记住添加时的目标相册', admin_html)
         self.assertIn('async function handlePublishAllDrafts()', admin_js)
         self.assertIn('function restorePersistedDraft()', admin_js)
         self.assertNotIn('async function handleUpload()', admin_js)

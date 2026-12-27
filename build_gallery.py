@@ -56,7 +56,7 @@ THUMBNAIL_QUALITY = 82
 DEFAULT_FAVICON = './assets/favicon.svg'
 GUEST_PASSWORD_RE = re.compile(r'^pbkdf2-sha256\$(\d+)\$([A-Za-z0-9_-]{16,})\$([A-Za-z0-9_-]{32,})$')
 GUEST_MAX_FILE_MB = 25
-GUEST_MAX_FILES_PER_BATCH = 10
+GUEST_MAX_FILES_PER_BATCH = 30
 BUILD_MARKER = '.gallery-build.json'
 BUILD_FORMAT_VERSION = 2
 

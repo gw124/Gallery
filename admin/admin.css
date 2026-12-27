@@ -714,3 +714,15 @@ select.library-move-group-select, .library-move-group select { width: auto; min-
   .guest-upload-controls { justify-content: flex-start; flex-basis: auto; }
   .guest-upload-password { max-width: none; }
 }
+
+/* 上传草稿：每个文件独立记住并选择目标相册 */
+.queue-item .queue-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.32rem; }
+.queue-item .queue-main .queue-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #213d59; }
+.queue-item .queue-main .queue-meta { display: block; color: var(--muted); font-size: 0.74rem; }
+.queue-destination { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.queue-destination-label { flex: none; color: #526b85; font-size: 0.74rem; font-weight: 650; }
+.queue-album-select { flex: 0 1 240px; min-width: 120px; width: auto; max-width: 100%; padding: 0.28rem 1.74rem 0.28rem 0.52rem; border: 1px solid #c7ddf6; border-radius: 8px; background-color: #fff; color: #1d4b7a; font-size: 0.78rem; font-weight: 650; line-height: 1.45; }
+.queue-album-select:hover:not(:disabled) { border-color: #8db7e3; }
+.queue-album-select:disabled { opacity: 0.55; cursor: not-allowed; }
+.queue-item .queue-remove { flex: none; align-self: flex-start; }
+@media (max-width: 560px) { .queue-destination { align-items: flex-start; flex-direction: column; gap: 0.18rem; } .queue-album-select { flex-basis: auto; width: 100%; } }

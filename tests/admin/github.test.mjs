@@ -20,9 +20,11 @@ import {
   findPublishRun,
   MAX_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
+  MAX_BATCH_FILES,
 } from '../../admin/lib/github.mjs';
 
 test('媒体类型与大小限制和生成器支持的扩展名一致', () => {
+  assert.equal(MAX_BATCH_FILES, 200);
   assert.equal(mediaKind('photo.JPG'), 'image');
   assert.equal(mediaKind('cover.webp'), 'image');
   assert.equal(mediaKind('anim.gif'), 'image');

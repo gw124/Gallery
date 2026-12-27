@@ -73,12 +73,13 @@
                     <section class="card upload-card">
                         <div class="card-title-row">
                             <div><span class="eyebrow">NEW MEDIA</span><h2>上传图片 / 视频</h2></div>
-                            <span class="chip">草稿单批最多 20 个</span>
+                            <span class="chip">每次最多 200 个 · 合计 ≤ 200MB</span>
                         </div>
-                        <p class="muted">支持 JPG、PNG、GIF、WebP、BMP、TIFF、SVG 与 MP4、WebM、MOV、AVI、WMV、FLV、MKV、M4V。单张图片 ≤ 50MB，单个视频 ≤ 95MB；每次最多 20 个文件、合计 ≤ 200MB。选好文件后先进入本地草稿箱，不会立即上传；所有改动最后统一保存并发布。</p>
+                        <p class="muted">支持 JPG、PNG、GIF、WebP、BMP、TIFF、SVG 与 MP4、WebM、MOV、AVI、WMV、FLV、MKV、M4V。单张图片 ≤ 50MB，单个视频 ≤ 95MB；单次草稿最多 200 个文件、合计 ≤ 200MB。每个文件会记住添加时的目标相册，下面可逐个修改；选好后先进入本地草稿箱，不会立即上传，所有改动最后统一保存并发布。</p>
                         <div class="form-row">
-                            <label for="album-select">上传到相册</label>
+                            <label for="album-select">新添加文件默认上传到</label>
                             <select id="album-select"></select>
+                            <small class="muted">这个下拉只决定接下来添加的文件默认去哪个相册；已加入草稿的文件在下方列表各自保留并可单独修改目标。</small>
                         </div>
                         <div class="form-row" id="new-album-row" hidden>
                             <label for="new-album-name">新相册名称</label>
@@ -89,7 +90,7 @@
                             <input id="file-input" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.bmp,.webp,.tiff,.svg,.mp4,.avi,.mov,.wmv,.flv,.webm,.mkv,.m4v">
                             <span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg></span>
                             <strong>点击选择文件，或把图片 / 视频拖到这里</strong>
-                            <small>选择后只加入上传草稿并自动暂存到本机；统一保存时才提交，同名自动追加 -2、-3，不覆盖已有媒体。</small>
+                            <small>选择后只加入上传草稿并自动暂存到本机；每个文件按自己那一行的目标相册上传，统一保存时才提交，同名自动追加 -2、-3，不覆盖已有媒体。</small>
                         </label>
                         <div id="upload-queue" class="queue"></div>
                         <div class="actions">

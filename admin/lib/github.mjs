@@ -14,7 +14,7 @@ const VIDEO_SET = new Set(VIDEO_EXTENSIONS);
 // 与 build_gallery.py 的媒体支持保持一致；这里只做前端配额，真正的仓库权限由 GitHub token 控制。
 export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 95 * 1024 * 1024;
-export const MAX_BATCH_FILES = 20;
+export const MAX_BATCH_FILES = 200;
 export const MAX_BATCH_BYTES = 200 * 1024 * 1024;
 export const MAX_RENAME_FILES = 1000; // 重命名相册时一次最多移动的文件数（只改树引用，不重新上传内容）
 // 仓库顶层保留目录：是程序/主题/资源，不属于相册，也不能作为新相册名或被内容管理误识别。

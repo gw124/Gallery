@@ -84,5 +84,5 @@ push 到 `main` 或手动运行工作流 **Gallery checks and GitHub Pages deplo
 
 - `public_repo` 允许该 token 读写其账号下所有公开仓库，不只是 Gallery；仅在可信设备登录，不在后台页面引入第三方脚本。
 - Token 存在管理员浏览器的 `localStorage`（键 `gallery_admin_github_auth_v1`），浏览器直接调用 GitHub；Worker 只看 OAuth 凭证，看不到上传内容。
-- 单张图片 ≤ 50MB、单个视频 ≤ 95MB；每批最多 20 个文件、合计 ≤ 200MB。Git 历史会永久保留二进制，大文件长期应转存对象存储/CDN。
+- 管理员上传单张图片 ≤ 50MB、单个视频 ≤ 95MB，每次统一保存最多 200 个文件且合计 ≤ 200MB；访客上传默认单文件 ≤ 25MB、每批最多 30 个，并受 Worker 每小时数量/流量配额限制。Git 历史会永久保留二进制，大文件长期应转存对象存储/CDN。
 - 这是单管理员/管理员组方案，没有注册、游客上传、审核流或私有媒体隔离；公开仓库中的媒体可被直接访问。
