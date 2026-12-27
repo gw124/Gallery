@@ -2,16 +2,20 @@ name = "githb-gallery"
 main = "index.js"
 compatibility_date = "2024-01-01"
 
-# 非敏感变量优先在 Cloudflare Dashboard → Worker → Settings → Variables and Secrets 配置，
-# 也可以取消下面 [vars] 的注释后填值再部署。
-#
-# [vars]
-# GITHUB_CLIENT_ID = "Gallery 专用 GitHub OAuth App 的 Client ID"
-# ALLOWED_ORIGINS = "https://image.gw124.com,http://localhost:8000"
-# ADMIN_USERS = "GWen124"
-#
-# GITHUB_CLIENT_SECRET 是密钥，绝不写进本文件或提交到仓库：
-#   wrangler secret put GITHUB_CLIENT_SECRET --name githb-gallery
-#
-# 免登录上传可选 Secret（仅本仓库 Contents: Read and write 的 Fine-grained PAT）：
-#   wrangler secret put GALLERY_GUEST_UPLOAD_TOKEN --name githb-gallery
+# 普通公开变量可保存在仓库；密钥只通过 Dashboard Secret 或 `wrangler secret put` 配置。
+[vars]
+GITHUB_CLIENT_ID = "Ov23lidqasp3vz1hUIo9"
+ALLOWED_ORIGINS = "https://image.gw124.com,http://localhost:8000"
+ADMIN_USERS = "GWen124,SuiYue124,9708281,gw124"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+
+# Secret 列表（绝不写进本文件或提交到仓库）：
+#   GITHUB_CLIENT_SECRET           OAuth App Client Secret
+#   GALLERY_GUEST_UPLOAD_TOKEN     免登录上传用 Fine-grained PAT（仅本仓库 Contents: Read and write）
+# 配置命令（把 <name> 替换为上面的 Secret 名称）：
+#   wrangler secret put <name> --name githb-gallery
