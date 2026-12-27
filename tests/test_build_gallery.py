@@ -195,7 +195,7 @@ class FaviconTests(GalleryTestBase):
 
     def test_reserved_source_directories_never_appear_as_albums(self):
         self.add_image('Real Album', 'a.png')
-        for reserved in ('assets', 'themes', 'admin', 'tests', 'cloudflare-worker'):
+        for reserved in ('assets', 'themes', 'admin', 'tests', 'cloudflare-worker', 'guest-upload'):
             folder = self.root / reserved
             folder.mkdir(parents=True, exist_ok=True)
             (folder / 'source-icon.png').write_bytes(png_bytes())
@@ -250,6 +250,94 @@ class FaviconTests(GalleryTestBase):
         self.assertNotIn('javascript:', html)
 
 
+class GuestUploadRenderingTests(GalleryTestBase):
+    VERIFIER = 'pbkdf2-sha256$120000$' + 'A' * 22 + '$' + 'B' * 43
+
+    def guest_config(self, out):
+        text = (out / 'guest-upload' / 'config.js').read_text(encoding='utf-8')
+        prefix = 'window.GALLERY_GUEST_UPLOAD = '
+        payload = text.split(prefix, 1)[1].rsplit(';', 1)[0]
+        return json.loads(payload), text
+
+    def test_no_guest_album_means_no_upload_entry_and_empty_public_config(self):
+        self.add_image('Temp', 'a.png')
+        self.build()
+        out = self.root / 'build_output'
+        index = (out / 'index.html').read_text(encoding='utf-8')
+        self.assertNotIn('footer-upload-link', index)
+        self.assertNotIn('guest-upload-entry', (out / 'album_Temp.html').read_text(encoding='utf-8'))
+        config, text = self.guest_config(out)
+        self.assertEqual(config['albums'], [])
+        self.assertEqual(config['maxFileMB'], 25)
+        self.assertEqual(config['maxFilesPerBatch'], 10)
+        self.assertNotIn('pbkdf2', text)
+        self.assertNotIn('GALLERYY_GUEST', text)
+        for name in ('index.html', 'guest-upload.css', 'guest-upload.mjs', 'config.js'):
+            self.assertTrue((out / 'guest-upload' / name).is_file(), name)
+        html = (out / 'guest-upload' / 'index.html').read_text(encoding='utf-8')
+        self.assertRegex(html, r'href="\./guest-upload\.css\?v=[0-9a-f]{12}"')
+        self.assertRegex(html, r'src="\./guest-upload\.mjs\?v=[0-9a-f]{12}"')
+        self.assertNotIn('GALLERY_GUEST_UPLOAD_TOKEN', html)
+
+    def test_open_album_without_password_adds_footer_and_album_header_entry(self):
+        self.add_image('Temp', 'a.png')
+        self.add_image('Private Album', 'b.png')
+        worker = 'https://githb-gallery.example.workers.dev/'
+        with mock.patch.dict(os.environ, {'GALLERY_ADMIN_WORKER_URL': worker}):
+            self.build(**{'guest-upload': {'Temp': ''}})
+        out = self.root / 'build_output'
+        for page in ('index.html', 'album_Temp.html', 'album_Private_Album.html'):
+            html = (out / page).read_text(encoding='utf-8')
+            self.assertIn('href="guest-upload/" class="footer-link footer-upload-link"', html)
+            self.assertIn('<span>Upload</span>', html)
+        temp = (out / 'album_Temp.html').read_text(encoding='utf-8')
+        other = (out / 'album_Private_Album.html').read_text(encoding='utf-8')
+        self.assertIn('<a class="guest-upload-entry" href="guest-upload/?album=Temp">上传到此相册</a>', temp)
+        self.assertNotIn('guest-upload-entry', other)
+        config, _ = self.guest_config(out)
+        self.assertEqual(config['albums'], [{'name': 'Temp', 'title': 'Temp', 'passwordRequired': False}])
+        self.assertEqual(config['workerUrl'], worker.rstrip('/'))
+
+    def test_password_album_exposes_only_boolean_not_verifier_or_plaintext(self):
+        self.add_image('Vault', 'a.png')
+        self.build(**{'guest-upload': {'Vault': self.VERIFIER}})
+        out = self.root / 'build_output'
+        config, public_text = self.guest_config(out)
+        self.assertEqual(config['albums'], [{'name': 'Vault', 'title': 'Vault', 'passwordRequired': True}])
+        self.assertNotIn(self.VERIFIER, public_text)
+        self.assertNotIn('A' * 22, public_text)
+        self.assertNotIn(self.VERIFIER, (out / 'album_Vault.html').read_text(encoding='utf-8'))
+        self.assertIn('guest-upload-entry', (out / 'album_Vault.html').read_text(encoding='utf-8'))
+
+    def test_guest_entry_still_shown_when_public_social_links_disabled(self):
+        self.add_image('Temp', 'a.png')
+        self.build(**{'guest-upload': {'Temp': ''}, 'footer-social': {'secondLineEnabled': False, 'links': []}})
+        html = (self.root / 'build_output' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('footer-upload-link', html)
+
+    def test_invalid_or_unknown_guest_entries_are_ignored(self):
+        self.add_image('Temp', 'a.png')
+        for raw in ({'Temp': 'plain-text-password', 'Missing': ''}, {'Temp': 123}, ['Temp'], 'Temp', {'Temp': 'pbkdf2-sha256$10$' + 'A' * 22 + '$' + 'B' * 43}):
+            with self.subTest(raw=str(raw)[:40]):
+                with redirect_stdout(io.StringIO()):
+                    self.build(**{'guest-upload': raw})
+                out = self.root / 'build_output'
+                config, text = self.guest_config(out)
+                self.assertEqual(config['albums'], [])
+                self.assertNotIn('footer-upload-link', (out / 'index.html').read_text(encoding='utf-8'))
+                self.assertNotIn('plain-text-password', text)
+
+    def test_display_name_and_unicode_query_are_encoded(self):
+        self.add_image('03-旅行 相册', 'a.png')
+        self.build(**{'guest-upload': {'03-旅行 相册': ''}})
+        out = self.root / 'build_output'
+        html = next(out.glob('album_03*.html')).read_text(encoding='utf-8')
+        self.assertIn('href="guest-upload/?album=03-%E6%97%85%E8%A1%8C%20%E7%9B%B8%E5%86%8C"', html)
+        config, _ = self.guest_config(out)
+        self.assertEqual(config['albums'][0]['name'], '03-旅行 相册')
+        self.assertEqual(config['albums'][0]['title'], '旅行 相册')
+
+
 class AdminBuildTests(GalleryTestBase):
     def test_admin_assets_copied_and_public_oauth_config_injected(self):
         self.add_image('A', 'a.png')
@@ -267,7 +355,7 @@ class AdminBuildTests(GalleryTestBase):
         out = self.root / 'build_output' / 'admin'
         for name in ('index.html', 'admin.css', 'admin.mjs', 'config.js',
                      'lib/github.mjs', 'lib/settings.mjs', 'lib/footer-settings.mjs', 'lib/font-settings.mjs',
-                     'lib/media-batch.mjs', 'lib/draft-store.mjs'):
+                     'lib/media-batch.mjs', 'lib/draft-store.mjs', 'lib/guest-upload-settings.mjs'):
             self.assertTrue((out / name).is_file(), name)
         # 后台 HTML 与 ES Modules 使用内容指纹版本，避免 CDN 返回旧字体逻辑或旧 UI
         admin_html = (out / 'index.html').read_text(encoding='utf-8')
@@ -298,6 +386,7 @@ class AdminBuildTests(GalleryTestBase):
         self.assertIn('id="album-order-list"', admin_html)
         self.assertIn('id="setting-favicon"', admin_html)
         self.assertIn('id="favicon-preview"', admin_html)
+        self.assertIn('id="guest-upload-editor"', admin_html)
         self.assertIn('id="back-home-btn"', admin_html)
         self.assertIn('href="../" aria-label="返回画廊首页"', admin_html)
         self.assertIn('<span>返回首页</span>', admin_html)
@@ -323,6 +412,8 @@ class AdminBuildTests(GalleryTestBase):
         self.assertRegex(admin_js, r"from '\./lib/font-settings\.mjs\?v=[0-9a-f]{12}'")
         self.assertRegex(admin_js, r"from '\./lib/media-batch\.mjs\?v=[0-9a-f]{12}'")
         self.assertRegex(admin_js, r"from '\./lib/draft-store\.mjs\?v=[0-9a-f]{12}'")
+        self.assertRegex(admin_js, r"from '\./lib/guest-upload-settings\.mjs\?v=[0-9a-f]{12}'")
+        self.assertIn('buildGuestUploadConfig(guestEntries)', admin_js)
         settings_js = (out / 'lib/settings.mjs').read_text(encoding='utf-8')
         self.assertRegex(settings_js, r"from '\./font-settings\.mjs\?v=[0-9a-f]{12}'")
         script = (out / 'config.js').read_text(encoding='utf-8')

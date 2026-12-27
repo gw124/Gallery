@@ -12,3 +12,6 @@ compatibility_date = "2024-01-01"
 #
 # GITHUB_CLIENT_SECRET 是密钥，绝不写进本文件或提交到仓库：
 #   wrangler secret put GITHUB_CLIENT_SECRET --name githb-gallery
+#
+# 免登录上传可选 Secret（仅本仓库 Contents: Read and write 的 Fine-grained PAT）：
+#   wrangler secret put GALLERY_GUEST_UPLOAD_TOKEN --name githb-gallery

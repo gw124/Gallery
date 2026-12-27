@@ -31,6 +31,7 @@ import {
   buildGalleryMediaPlan,
 } from './lib/media-batch.mjs';
 import { savePersistedDraft, loadPersistedDraft, deletePersistedDraft } from './lib/draft-store.mjs';
+import { GUEST_UPLOAD_KEY, readGuestUploadConfig, buildGuestUploadConfig } from './lib/guest-upload-settings.mjs';
 import {
   formFromConfig,
   coverForAlbum,
@@ -88,6 +89,7 @@ const state = {
   busy: false,
   pollSeq: 0,
   footerDraft: defaultFooterSocial(),
+  guestUploadDraft: new Map(),
   fontsDraft: defaultSiteFonts(),
   albumOrderDraft: [],
   albumOrderUnlisted: new Set(),
@@ -222,7 +224,7 @@ function logout(message = '') {
   state.token = null; state.refreshToken = null; state.expiresAt = null; state.scope = ''; state.user = null;
   state.tree = []; state.albums = []; state.config = null; state.configText = ''; state.queue = [];
   state.pollSeq += 1;
-  state.footerDraft = defaultFooterSocial(); state.fontsDraft = defaultSiteFonts(); state.albumOrderDraft = []; state.albumOrderUnlisted = new Set(); state.draggingAlbum = null; state.iconTargetIndex = null;
+  state.footerDraft = defaultFooterSocial(); state.guestUploadDraft.clear(); state.fontsDraft = defaultSiteFonts(); state.albumOrderDraft = []; state.albumOrderUnlisted = new Set(); state.draggingAlbum = null; state.iconTargetIndex = null;
   state.renameTarget = null;
   state.mediaDraftRenames.clear(); state.mediaDraftMoves.clear(); state.mediaDraftDeletes.clear(); state.albumDraftRenames.clear();
   state.libraryOpenAlbums.clear(); state.lastPublished = null; state.draftUiSignature = null; state.hasRestoredDraft = false;
@@ -434,6 +436,7 @@ function fillSettingsForm() {
   state.footerDraft = { secondLineEnabled: Boolean(social.secondLineEnabled), links: cloneFooterLinks(social.links) };
   $('footer-second-line-enabled').checked = state.footerDraft.secondLineEnabled;
   renderFooterEditor();
+  resetGuestUploadDraftFromBaseline();
 }
 
 /* ------------------------------ 相册手动排序 ------------------------------ */
@@ -796,6 +799,110 @@ function closeIconPicker() {
   state.iconTargetIndex = null;
 }
 
+/* ------------------------------ 免登录上传：按相册开关与可选密码 ------------------------------ */
+
+function resetGuestUploadDraftFromBaseline() {
+  const saved = readGuestUploadConfig(state.config || {});
+  state.guestUploadDraft = new Map((state.albums || []).map((album) => [album.name, {
+    enabled: Object.prototype.hasOwnProperty.call(saved, album.name),
+    verifier: saved[album.name] || '',
+    input: '',
+  }]));
+  renderGuestUploadEditor();
+}
+
+function isGuestUploadDraftDirty() {
+  if (!state.config) return false;
+  const saved = readGuestUploadConfig(state.config);
+  for (const album of state.albums || []) {
+    const entry = state.guestUploadDraft.get(album.name) || { enabled: false, verifier: '', input: '' };
+    const existed = Object.prototype.hasOwnProperty.call(saved, album.name);
+    if (Boolean(entry.enabled) !== existed) return true;
+    if (!entry.enabled) continue;
+    if (entry.input) return true;
+    if ((entry.verifier || '') !== (saved[album.name] || '')) return true;
+  }
+  return false;
+}
+
+function updateGuestUploadRow(album) {
+  const entry = state.guestUploadDraft.get(album) || { enabled: false, verifier: '', input: '' };
+  const row = Array.from(document.querySelectorAll('#guest-upload-editor .guest-upload-row')).find((node) => node.dataset.guestAlbum === album);
+  if (!row) return;
+  row.classList.toggle('is-enabled', Boolean(entry.enabled));
+  const badge = row.querySelector('.guest-upload-badge');
+  const input = row.querySelector('.guest-upload-password');
+  const clear = row.querySelector('.guest-upload-clear');
+  if (!entry.enabled) {
+    badge.className = 'guest-upload-badge is-off'; badge.textContent = '未启用';
+  } else if (entry.input) {
+    badge.className = 'guest-upload-badge is-new'; badge.textContent = '保存后启用新密码';
+  } else if (entry.verifier) {
+    badge.className = 'guest-upload-badge is-protected'; badge.textContent = '已设置访问密码';
+  } else {
+    badge.className = 'guest-upload-badge is-open'; badge.textContent = '未设置密码 · 无需密码';
+  }
+  input.disabled = state.busy || !entry.enabled;
+  input.value = entry.input;
+  input.placeholder = !entry.enabled ? '开启后可设置访问密码' : entry.verifier ? '已设置密码 · 留空保持，输入新密码可替换' : '可留空（无需密码）或输入至少 4 位密码';
+  clear.hidden = !entry.enabled || (!entry.input && !entry.verifier);
+  clear.disabled = state.busy;
+}
+
+function renderGuestUploadEditor() {
+  const host = $('guest-upload-editor');
+  if (!host) return;
+  host.textContent = '';
+  if (!state.albums || !state.albums.length) {
+    host.appendChild(el('p', 'muted small', '当前还没有相册。上传媒体创建相册后再来设置免登录上传。'));
+    return;
+  }
+  for (const album of state.albums) {
+    if (!state.guestUploadDraft.has(album.name)) state.guestUploadDraft.set(album.name, { enabled: false, verifier: '', input: '' });
+    const entry = state.guestUploadDraft.get(album.name);
+    const row = el('div', `guest-upload-row${entry.enabled ? ' is-enabled' : ''}`);
+    row.dataset.guestAlbum = album.name;
+    const info = el('div', 'guest-upload-info');
+    info.appendChild(el('strong', 'guest-upload-name', album.name));
+    info.appendChild(el('span', 'guest-upload-count', `${album.count} 个媒体`));
+    const badge = el('span', 'guest-upload-badge', '未启用');
+    info.appendChild(badge);
+    row.appendChild(info);
+    const controls = el('div', 'guest-upload-controls');
+    const toggleLabel = el('label', 'guest-upload-toggle');
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox'; toggle.checked = Boolean(entry.enabled); toggle.disabled = state.busy;
+    toggle.setAttribute('aria-label', `允许免登录上传到相册 ${album.name}`);
+    toggle.addEventListener('change', () => {
+      entry.enabled = toggle.checked;
+      updateGuestUploadRow(album.name);
+      updateGlobalDraftUI();
+    });
+    toggleLabel.append(toggle, el('span', '', '允许免登录上传'));
+    controls.appendChild(toggleLabel);
+    const password = document.createElement('input');
+    password.type = 'password'; password.className = 'guest-upload-password'; password.maxLength = 128;
+    password.autocomplete = 'new-password'; password.spellcheck = false; password.setAttribute('aria-label', `相册 ${album.name} 的免登录上传密码`);
+    password.addEventListener('input', () => {
+      entry.input = password.value;
+      updateGuestUploadRow(album.name);
+      updateGlobalDraftUI();
+    });
+    controls.appendChild(password);
+    const clear = el('button', 'btn btn-secondary btn-small guest-upload-clear', '清除密码');
+    clear.type = 'button'; clear.title = '留空并清除已有密码：保存后此相册无需密码即可上传';
+    clear.addEventListener('click', () => {
+      entry.input = ''; entry.verifier = '';
+      updateGuestUploadRow(album.name);
+      updateGlobalDraftUI();
+    });
+    controls.appendChild(clear);
+    row.appendChild(controls);
+    host.appendChild(row);
+    updateGuestUploadRow(album.name);
+  }
+}
+
 function renderCovers() {
   const host = $('covers-list');
   host.textContent = '';
@@ -868,6 +975,8 @@ function updateActionButtons() {
     control.disabled = state.busy || control.dataset.locked === '1';
   });
   document.querySelectorAll('#fonts-editor .font-control').forEach((control) => { control.disabled = state.busy; });
+  document.querySelectorAll('#guest-upload-editor .guest-upload-toggle input').forEach((control) => { control.disabled = state.busy; });
+  (state.albums || []).forEach((album) => updateGuestUploadRow(album.name));
   const resetOrder = $('reset-album-order');
   if (resetOrder) resetOrder.disabled = state.busy;
   document.querySelectorAll('#album-order-list .order-btn').forEach((button) => {
@@ -1311,8 +1420,10 @@ function resetMediaDrafts() {
 /** 站点 / 字体 / 页脚 / 相册顺序与封面是否存在语义差异；表单暂时非法也视为有草稿，由统一保存时报错。 */
 function hasSettingsFormDraft() {
   if (!state.config) return false;
-  try { return JSON.stringify(applyGallerySettings(state.config, collectSettingsForm())) !== JSON.stringify(state.config); }
-  catch { return true; }
+  try {
+    if (JSON.stringify(applyGallerySettings(state.config, collectSettingsForm())) !== JSON.stringify(state.config)) return true;
+  } catch { return true; }
+  return isGuestUploadDraftDirty();
 }
 
 function getGlobalDraftState() {
@@ -1378,6 +1489,7 @@ function captureDraftSnapshot() {
     version: 1, savedAt: Date.now(), repository: `${REPO.owner}/${REPO.name}@${REPO.branch}`, user: state.user.login,
     base: { configText: state.configText, treePaths: state.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path) },
     total: draft.total, settingsDirty: draft.settingsDirty, settingsForm: draft.settingsDirty ? form : null,
+    guestUploads: Array.from(state.guestUploadDraft.entries(), ([album, entry]) => ({ album, enabled: Boolean(entry.enabled), verifier: String(entry.verifier || ''), hadPendingPassword: Boolean(entry.input) })),
     albumRenames: Array.from(state.albumDraftRenames.values(), (item) => ({ ...item })),
     mediaRenames: Array.from(state.mediaDraftRenames.values(), (item) => ({ ...item })),
     mediaMoves: Array.from(state.mediaDraftMoves.values(), (item) => ({ ...item })),
@@ -1451,6 +1563,7 @@ function applySettingsFormValues(form) {
   state.footerDraft = { secondLineEnabled: social.secondLineEnabled !== false, links: cloneFooterLinks(Array.isArray(social.links) ? social.links : defaultFooterSocial().links) };
   $('footer-second-line-enabled').checked = state.footerDraft.secondLineEnabled;
   renderFooterEditor();
+  resetGuestUploadDraftFromBaseline();
 }
 
 /** 登录并读取云端基线后恢复本机草稿；与最新仓库基线冲突的条目跳过并提示，不强行覆盖。 */
@@ -1470,6 +1583,20 @@ async function restorePersistedDraft() {
     try { applySettingsFormValues(saved.settingsForm); restored = true; }
     catch (error) { warnings.push(`站点/字体/页脚草稿恢复失败：${errorMessage(error)}`); }
   } else if (saved.settingsForm) warnings.push('站点/字体/页脚设置：云端配置已变化，旧设置草稿未恢复');
+  if (Array.isArray(saved.guestUploads) && saved.settingsForm && saved.base && saved.base.configText === state.configText) {
+    let pendingPassword = false;
+    for (const item of saved.guestUploads) {
+      if (!item || typeof item !== 'object' || typeof item.album !== 'string' || !state.guestUploadDraft.has(item.album)) continue;
+      const entry = state.guestUploadDraft.get(item.album);
+      entry.enabled = Boolean(item.enabled);
+      entry.verifier = typeof item.verifier === 'string' ? item.verifier : '';
+      entry.input = '';
+      if (item.hadPendingPassword) pendingPassword = true;
+    }
+    renderGuestUploadEditor();
+    if (isGuestUploadDraftDirty()) restored = true;
+    if (pendingPassword) warnings.push('免登录上传的新密码不会自动保存到本机，请重新输入后再发布');
+  }
   if (Array.isArray(saved.albumRenames)) {
     for (const item of saved.albumRenames) {
       if (!item || typeof item !== 'object' || typeof item.oldName !== 'string' || typeof item.newName !== 'string' || !actualAlbums.has(item.oldName)) continue;
@@ -1656,8 +1783,15 @@ async function handlePublishAllDrafts() {
         uploadTarget = selected;
       }
     }
+    const guestDirty = isGuestUploadDraftDirty();
+    const guestEntries = state.albums.map((album) => {
+      const entry = state.guestUploadDraft.get(album.name) || { enabled: false, verifier: '', input: '' };
+      return { album: album.name, enabled: Boolean(entry.enabled), verifier: entry.verifier || '', newPassword: entry.input || '' };
+    });
+    const guestConfig = await buildGuestUploadConfig(guestEntries);
     // 先应用设置表单，再按草稿把封面引用和相册排序键迁移到新名称；内容重命名不改变媒体字节。
     let nextConfig = applyGallerySettings(state.config, collectSettingsForm());
+    if (Object.keys(guestConfig).length) nextConfig[GUEST_UPLOAD_KEY] = guestConfig; else delete nextConfig[GUEST_UPLOAD_KEY];
     for (const plan of albumPlans) nextConfig = migrateRenamedPaths(nextConfig, plan.from, plan.to);
     for (const op of mediaPlan ? mediaPlan.operations : []) nextConfig = migrateRenamedPaths(nextConfig, op.oldPath, op.newPath);
     const configText = serializeGalleryConfig(nextConfig);
@@ -1682,13 +1816,17 @@ async function handlePublishAllDrafts() {
     }
     if (treeRenames.length > 1000) throw new Error('单次草稿最多重命名/移动 1000 个文件，请分批发布');
     if ((configChanged ? 1 : 0) + plannedUploads.length > MAX_BATCH_FILES + 1) throw new Error(`单次最多提交 ${MAX_BATCH_FILES} 个上传媒体以及 1 份配置，请减少本批上传数量`);
-    prepared = { before, mediaPlan, albumPlans, plannedUploads, uploadTarget, nextConfig, configText, configChanged, treeRenames, explicitDeletions: mediaPlan ? mediaPlan.deletedPaths : [] };
+    prepared = { before, mediaPlan, albumPlans, plannedUploads, uploadTarget, nextConfig, configText, configChanged, treeRenames, explicitDeletions: mediaPlan ? mediaPlan.deletedPaths : [], guestDirty, guestConfig };
   } catch (error) {
     setDraftStatus(`❌ ${errorMessage(error)}`, 'error'); showBanner(errorMessage(error), 'error'); return;
   }
   const { mediaPlan, albumPlans, plannedUploads, uploadTarget, treeRenames, explicitDeletions } = prepared;
   const lines = ['确定把草稿箱中的全部更改统一保存并发布吗？', ''];
   if (prepared.configChanged) lines.push(`• 站点 / 字体 / 页脚 / 相册设置 → config.json（同时同步 ${treeRenames.length ? '重命名涉及的封面与排序引用' : '配置'}）`);
+  if (prepared.guestDirty) {
+    const enabled = Object.entries(prepared.guestConfig || {});
+    lines.push(`• 免登录上传设置：${enabled.length ? enabled.map(([album, verifier]) => `${album}（${verifier ? '设置访问密码' : '无密码开放'}）`).join('、') : '全部关闭'}`);
+  }
   if (albumPlans.length) lines.push(`• 重命名 ${albumPlans.length} 个相册：${mediaDraftNameList(albumPlans.map((plan) => `${plan.from} → ${plan.to}`), 4)}`);
   if (mediaPlan && mediaPlan.renameCount) lines.push(`• 重命名 ${mediaPlan.renameCount} 个媒体：${mediaDraftNameList(mediaPlan.renameOperations.map((op) => `${op.oldName} → ${op.newName}`))}`);
   if (mediaPlan && mediaPlan.moveCount) lines.push(`• 移动 ${mediaPlan.moveCount} 个媒体：${mediaDraftNameList(mediaPlan.moveOperations.map((op) => `${op.oldName} → ${op.targetAlbum}/${op.newName}${op.overwrite ? '（覆盖）' : ''}`))}`);
@@ -1732,6 +1870,7 @@ async function handlePublishAllDrafts() {
     await clearPersistedDraft();
     const summary = [];
     if (prepared.configChanged) summary.push('站点设置已更新');
+    if (prepared.guestDirty) summary.push('免登录上传设置已更新');
     if (albumPlans.length) summary.push(`重命名相册 ${albumPlans.length} 个`);
     if (mediaPlan && mediaPlan.renameCount) summary.push(`重命名媒体 ${mediaPlan.renameCount} 个`);
     if (mediaPlan && mediaPlan.moveCount) summary.push(`移动媒体 ${mediaPlan.moveCount} 个`);

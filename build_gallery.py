@@ -54,6 +54,9 @@ THUMBNAIL_MAX_SIZE = (800, 800)
 THUMBNAIL_QUALITY = 82
 
 DEFAULT_FAVICON = './assets/favicon.svg'
+GUEST_PASSWORD_RE = re.compile(r'^pbkdf2-sha256\$(\d+)\$([A-Za-z0-9_-]{16,})\$([A-Za-z0-9_-]{32,})$')
+GUEST_MAX_FILE_MB = 25
+GUEST_MAX_FILES_PER_BATCH = 10
 BUILD_MARKER = '.gallery-build.json'
 BUILD_FORMAT_VERSION = 2
 
@@ -167,6 +170,7 @@ class GalleryBuilder:
         self.footer = self._as_text(self.config.get('footer'), 'Gallery')
         self.footer_link = self._as_text(self.config.get('footer-link'), '#')
         self.favicon = self._normalise_favicon(self.config.get('favicon', DEFAULT_FAVICON))
+        self.guest_upload_albums = []
 
         # 版权起始年份（旧 start-year 字段已移除，仅读取 start-date）
         self.start_date = self.config.get('start-date', None)
@@ -337,7 +341,7 @@ class GalleryBuilder:
             print('⚠️  警告: galleries 配置不是对象，已忽略')
             galleries_config = {}
 
-        reserved_names = {'assets', 'themes', 'admin', 'tests', 'cloudflare-worker'}
+        reserved_names = {'assets', 'themes', 'admin', 'tests', 'cloudflare-worker', 'guest-upload'}
         reserved_dirs = {(self.project_dir / name).resolve() for name in reserved_names}
         reserved_dirs.update((self.input_dir / name).resolve() for name in reserved_names)
         albums = []
@@ -786,6 +790,32 @@ class GalleryBuilder:
             links.append({'name': name.strip(), 'url': url.strip(), 'icon': icon.strip()[:100], 'enabled': item_enabled})
         return enabled, links
 
+    def guest_upload_settings(self, albums):
+        """读取 config.guest-upload：相册名 → 空字符串（无密码）或合法 PBKDF2 验证串；只返回当前真实存在的相册。"""
+        raw = self.config.get('guest-upload', {})
+        if raw is None:
+            return []
+        if not isinstance(raw, dict):
+            print('⚠️  警告: guest-upload 配置不是对象，已忽略')
+            return []
+        actual = {album['name']: album['display_name'] for album in albums}
+        result = []
+        for album_name, verifier in raw.items():
+            if not isinstance(album_name, str) or album_name not in actual:
+                continue
+            if not isinstance(verifier, str):
+                print(f'⚠️  警告: 免登录上传相册“{album_name}”的密码记录无效，已忽略')
+                continue
+            if verifier:
+                match = GUEST_PASSWORD_RE.fullmatch(verifier)
+                if not match or not (1000 <= int(match.group(1)) <= 600000):
+                    print(f'⚠️  警告: 免登录上传相册“{album_name}”的密码记录格式无效，已禁用该入口')
+                    continue
+            result.append({'name': album_name, 'title': actual[album_name], 'passwordRequired': bool(verifier)})
+            if len(result) >= 50:
+                break
+        return result
+
     def render_footer_icon(self, icon_name):
         """把受信任图标库里的 SVG 内容内联到页脚；未知名称回退 Link。"""
         icons = self._load_footer_icons()
@@ -810,6 +840,7 @@ class GalleryBuilder:
         year = escape(self.get_copyright_year())
         social_enabled, links = self.footer_social_settings()
         visible_links = [item for item in links if item['enabled']]
+        guest_albums = getattr(self, 'guest_upload_albums', [])
         admin_config = self.admin_runtime_config()
         oauth_ready = bool(admin_config['clientId'] and admin_config['workerUrl'])
         # Worker URL 或 Client ID 任一已配置时即展示第二行 Login；完整 OAuth 就绪后点击会直接发起登录
@@ -822,7 +853,7 @@ class GalleryBuilder:
             <span class="footer-power-group">Powered by <a href="https://gw124.com/" target="_blank" rel="noopener noreferrer" class="footer-inline-link footer-powered-link">Wen</a></span>
         </div>
 """]
-        if admin_visible or (social_enabled and visible_links):
+        if admin_visible or guest_albums or (social_enabled and visible_links):
             parts.append('        <nav class="footer-second-line" aria-label="页脚链接">\n')
             if social_enabled:
                 for item in visible_links:
@@ -831,6 +862,12 @@ class GalleryBuilder:
                         f'            <a href="{escape(item["url"])}" target="_blank" rel="noopener noreferrer" class="footer-link">'
                         f'<span class="footer-link-icon" aria-hidden="true">{icon_svg}</span><span>{escape(item["name"])}</span></a>\n'
                     )
+            if guest_albums:
+                upload_icon = self.render_footer_icon('CloudUploadAlt')
+                parts.append(
+                    f'            <a href="guest-upload/" class="footer-link footer-upload-link" title="免登录上传图片或视频">'
+                    f'<span class="footer-link-icon" aria-hidden="true">{upload_icon}</span><span>Upload</span></a>\n'
+                )
             if admin_visible:
                 login_href = 'admin/?login=1' if oauth_ready else 'admin/'
                 login_icon = self.render_footer_icon('SignInAlt')
@@ -952,6 +989,8 @@ class GalleryBuilder:
     def generate_album_html(self, album):
         """生成相册页面HTML。"""
         display_name = escape(album['display_name'])
+        guest_enabled = any(item['name'] == album['name'] for item in getattr(self, 'guest_upload_albums', []))
+        guest_link = f'\n            <a class="guest-upload-entry" href="guest-upload/?album={quote_segment(album["name"])}">上传到此相册</a>' if guest_enabled else ''
         parts = [
             self._head(f"{album['display_name']} - {self.title}", f"相册 - {album['display_name']}"),
             f'''
@@ -961,7 +1000,7 @@ class GalleryBuilder:
         </div>
 
         <div class="album-header">
-            <h2>{display_name}</h2>
+            <h2>{display_name}</h2>{guest_link}
         </div>
 
         <div class="albums" id="media-container">
@@ -1137,7 +1176,7 @@ class GalleryBuilder:
             name: self._static_version(admin_dest / name)
             for name in ('admin.css', 'admin.mjs', 'config.js',
                          'lib/github.mjs', 'lib/settings.mjs', 'lib/footer-settings.mjs', 'lib/font-settings.mjs',
-                         'lib/media-batch.mjs', 'lib/draft-store.mjs')
+                         'lib/media-batch.mjs', 'lib/draft-store.mjs', 'lib/guest-upload-settings.mjs')
         }
         index_path = admin_dest / 'index.html'
         index_html = index_path.read_text(encoding='utf-8')
@@ -1147,7 +1186,7 @@ class GalleryBuilder:
         index_path.write_text(index_html, encoding='utf-8')
         admin_script = admin_dest / 'admin.mjs'
         admin_text = admin_script.read_text(encoding='utf-8')
-        for lib in ('github', 'settings', 'footer-settings', 'font-settings', 'media-batch', 'draft-store'):
+        for lib in ('github', 'settings', 'footer-settings', 'font-settings', 'media-batch', 'draft-store', 'guest-upload-settings'):
             admin_text = admin_text.replace(f"from './lib/{lib}.mjs'", f"from './lib/{lib}.mjs?v={versions[f'lib/{lib}.mjs']}'")
         admin_script.write_text(admin_text, encoding='utf-8')
         settings_script = admin_dest / 'lib' / 'settings.mjs'
@@ -1155,6 +1194,31 @@ class GalleryBuilder:
         for lib in ('footer-settings', 'font-settings'):
             settings_text = settings_text.replace(f"from './{lib}.mjs'", f"from './{lib}.mjs?v={versions[f'lib/{lib}.mjs']}'")
         settings_script.write_text(settings_text, encoding='utf-8')
+
+    def copy_guest_upload_files(self):
+        """复制访客上传页并注入仅含公开信息的配置（相册列表、是否需密码、Worker 地址；不含密码哈希/token）。"""
+        source = self.project_dir / 'guest-upload'
+        if not source.is_dir():
+            raise FileNotFoundError(f'缺少免登录上传页源目录: {source}')
+        dest = self.output_dir / 'guest-upload'
+        shutil.copytree(source, dest, ignore=shutil.ignore_patterns('config.js', '__pycache__'))
+        worker_url = self.admin_runtime_config()['workerUrl']
+        payload = json.dumps({
+            'albums': self.guest_upload_albums,
+            'workerUrl': worker_url,
+            'maxFileMB': GUEST_MAX_FILE_MB,
+            'maxFilesPerBatch': GUEST_MAX_FILES_PER_BATCH,
+        }, ensure_ascii=False, separators=(',', ':'))
+        payload = payload.replace('&', '\\u0026').replace('<', '\\u003c').replace('>', '\\u003e').replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')
+        (dest / 'config.js').write_text('/* 由 build_gallery.py 生成的公开访客上传配置；不包含任何密码哈希或密钥。 */\n'
+                                         f'window.GALLERY_GUEST_UPLOAD = {payload};\n', encoding='utf-8')
+        versions = {name: self._static_version(dest / name) for name in ('guest-upload.css', 'guest-upload.mjs', 'config.js')}
+        index_path = dest / 'index.html'
+        text = index_path.read_text(encoding='utf-8')
+        text = text.replace('href="./guest-upload.css"', f'href="./guest-upload.css?v={versions["guest-upload.css"]}"')
+        text = text.replace('src="./guest-upload.mjs"', f'src="./guest-upload.mjs?v={versions["guest-upload.mjs"]}"')
+        text = text.replace('src="./config.js"', f'src="./config.js?v={versions["config.js"]}"')
+        index_path.write_text(text, encoding='utf-8')
 
     # ------------------------------------------------------------------ 输出目录安全
     def _validate_output_path(self):
@@ -1204,6 +1268,7 @@ class GalleryBuilder:
         try:
             print('📁 扫描画廊目录...')
             albums = self.scan_gallery()
+            self.guest_upload_albums = self.guest_upload_settings(albums)
             if not albums:
                 print('⚠️  警告: 未找到任何相册，将生成空画廊首页')
             else:
@@ -1248,6 +1313,8 @@ class GalleryBuilder:
             self.copy_theme_files()
             print('🔐 生成站内管理后台...')
             self.copy_admin_files()
+            print('🌍 生成免登录上传页...')
+            self.copy_guest_upload_files()
 
             total_media = sum(len(album['media']) for album in albums)
             print('🎉 构建完成！')

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>免登录上传 · Image Gallery</title>
+    <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./guest-upload.css">
+</head>
+<body>
+    <main class="upload-shell">
+        <header class="upload-brand">
+            <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-4.2-4.2a1.5 1.5 0 0 0-2.1 0L6 19.5"/><path d="m14 14 2-2"/></svg></span>
+            <div><strong>Image Gallery</strong><small>访客上传 · 无需 GitHub 登录</small></div>
+        </header>
+        <section class="upload-card">
+            <div class="card-head">
+                <span class="eyebrow">GUEST UPLOAD</span>
+                <h1>免登录上传</h1>
+                <p>选择一个已开放上传的相册，添加图片或视频后提交。管理员设置的访问密码只用于本次上传，不会被保存。</p>
+            </div>
+            <div id="guest-alert" class="guest-alert" role="status" aria-live="polite" hidden></div>
+            <form id="guest-upload-form" novalidate>
+                <fieldset class="upload-fieldset">
+                    <legend>上传到相册</legend>
+                    <div id="album-options" class="album-options"></div>
+                </fieldset>
+                <div id="password-row" class="password-row" hidden>
+                    <label for="guest-password">访问密码</label>
+                    <input id="guest-password" type="password" maxlength="128" autocomplete="off" placeholder="请输入管理员设置的访问密码">
+                    <small>此相册需要访问密码；密码只在提交时发送到上传服务校验。</small>
+                </div>
+                <div class="drop-zone" id="guest-drop-zone">
+                    <input id="guest-file-input" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.bmp,.webp,.tiff,.mp4,.avi,.mov,.wmv,.flv,.webm,.mkv,.m4v">
+                    <label for="guest-file-input" class="drop-face">
+                        <span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg></span>
+                        <strong>点击选择文件，或把图片 / 视频拖到这里</strong>
+                        <small id="limits-hint">支持 JPG、PNG、GIF、WebP、BMP、TIFF 与常见视频；不接受 SVG。</small>
+                    </label>
+                </div>
+                <div id="guest-file-list" class="guest-file-list"></div>
+                <div class="submit-row">
+                    <button type="submit" id="guest-submit" class="submit-btn" disabled>提交上传</button>
+                    <span id="guest-progress" role="status" aria-live="polite"></span>
+                </div>
+            </form>
+        </section>
+        <footer class="guest-footer"><a href="../">← 返回画廊首页</a><span>上传的文件会由站点管理员审核/清理；访问密码与 GitHub 账号无关。</span></footer>
+    </main>
+    <script src="./config.js"></script>
+    <script type="module" src="./guest-upload.mjs"></script>
+</body>
+</html>

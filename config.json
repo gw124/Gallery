@@ -17,6 +17,9 @@
     "Vertical Background",
     "Video"
   ],
+  "guest-upload": {
+    "Temp": ""
+  },
   "fonts": {
     "header": {
       "fontA": "Noto Sans SC",

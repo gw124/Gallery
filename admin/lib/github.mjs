@@ -18,7 +18,7 @@ export const MAX_BATCH_FILES = 20;
 export const MAX_BATCH_BYTES = 200 * 1024 * 1024;
 export const MAX_RENAME_FILES = 1000; // 重命名相册时一次最多移动的文件数（只改树引用，不重新上传内容）
 // 仓库顶层保留目录：是程序/主题/资源，不属于相册，也不能作为新相册名或被内容管理误识别。
-export const RESERVED_ALBUM_NAMES = Object.freeze(['assets', 'themes', 'admin', 'tests', 'cloudflare-worker']);
+export const RESERVED_ALBUM_NAMES = Object.freeze(['assets', 'themes', 'admin', 'tests', 'cloudflare-worker', 'guest-upload']);
 const RESERVED_ALBUM_SET = new Set(RESERVED_ALBUM_NAMES);
 
 export class GitHubApiError extends Error {

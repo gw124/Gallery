@@ -688,3 +688,29 @@ select.library-move-group-select, .library-move-group select { width: auto; min-
 .media-move-destination.is-overwrite { color: #a34d0b !important; }
 .media-row.is-moving:has(.is-overwrite) { border-color: #f0cc92; background: #fffaf0; }
 @media (max-width: 760px) { .media-row.is-moving { flex-wrap: wrap; } }
+
+/* ------------------------------------------------------------------ 免登录上传（按相册开关 + 可选密码） */
+.guest-upload-card .card-heading p strong { color: #a14a1b; }
+.guest-upload-editor { display: flex; flex-direction: column; gap: 0.52rem; margin-top: 0.85rem; }
+.guest-upload-row { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap; padding: 0.68rem 0.78rem; border: 1px solid #dfe8f2; border-radius: 13px; background: linear-gradient(180deg, #fbfdff, #f7faff); transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease; }
+.guest-upload-row.is-enabled { border-color: #a8c9ef; background: linear-gradient(180deg, #f8fbff, #edf6ff); box-shadow: 0 3px 11px rgba(37, 99, 235, 0.07); }
+.guest-upload-info { display: flex; align-items: center; flex-wrap: wrap; gap: 0.28rem 0.5rem; min-width: 150px; }
+.guest-upload-name { color: #173551; font-size: 0.9rem; overflow-wrap: anywhere; }
+.guest-upload-count { color: var(--muted); font-size: 0.77rem; }
+.guest-upload-badge { display: inline-flex; align-items: center; padding: 0.06rem 0.48rem; border-radius: 999px; font-size: 0.69rem; font-weight: 750; line-height: 1.5; white-space: nowrap; border: 1px solid #d9e3ee; background: #f1f5fa; color: #62758b; }
+.guest-upload-badge.is-open { color: #9a4b07; background: #fff3d6; border-color: #f1cf91; }
+.guest-upload-badge.is-protected { color: #116b4b; background: #e5f8ef; border-color: #a9dfc5; }
+.guest-upload-badge.is-new { color: #1d5bb3; background: #e7f1ff; border-color: #b5d2f7; }
+.guest-upload-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0.46rem; flex: 1 1 430px; min-width: 0; }
+.guest-upload-toggle { display: inline-flex; align-items: center; gap: 0.38rem; flex: none; color: #36536f; font-size: 0.8rem; font-weight: 650; cursor: pointer; user-select: none; }
+.guest-upload-toggle input { width: 16px; height: 16px; accent-color: var(--primary); margin: 0; cursor: pointer; }
+.guest-upload-password { flex: 1 1 220px; min-width: 160px; width: auto; max-width: 360px; padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; font-size: 0.82rem !important; }
+.guest-upload-password:disabled { background-color: #f1f4f8; color: #8a9aab; cursor: not-allowed; }
+.guest-upload-clear { flex: none; color: #8f3b3b; background: #fff7f7; border-color: #f0cccc; }
+.guest-upload-clear:hover:not(:disabled) { color: #7d2626; background: #feecec; border-color: #e7a8a8; }
+.guest-upload-note { margin-top: 0.72rem; }
+@media (max-width: 700px) {
+  .guest-upload-row { align-items: stretch; flex-direction: column; }
+  .guest-upload-controls { justify-content: flex-start; flex-basis: auto; }
+  .guest-upload-password { max-width: none; }
+}

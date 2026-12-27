@@ -61,7 +61,7 @@ test('相册名清理：只允许安全顶层目录', () => {
   assert.equal(sanitizeAlbumName('A#B'), 'A#B');
   assert.equal(sanitizeAlbumName('a/b\\c'), 'a_b_c');
   assert.equal(sanitizeAlbumName('bad:name?*"<>|'), 'bad_name______');
-  for (const bad of ['', '   ', '.', '..', '.git', '../escape', 'config.json', '_thumbs', '.github/', 'x'.repeat(81), 'assets', 'Assets', 'themes', 'admin', 'tests', 'cloudflare-worker']) {
+  for (const bad of ['', '   ', '.', '..', '.git', '../escape', 'config.json', '_thumbs', '.github/', 'x'.repeat(81), 'assets', 'Assets', 'themes', 'admin', 'tests', 'cloudflare-worker', 'guest-upload']) {
     assert.throws(() => sanitizeAlbumName(bad), Error, JSON.stringify(bad));
   }
 });

@@ -31,8 +31,32 @@ npx wrangler secret put GITHUB_CLIENT_SECRET --name githb-gallery
 | `GITHUB_CLIENT_SECRET` | 配对的 Client Secret，只作为加密 Secret 保存 |
 | `ALLOWED_ORIGINS` | 允许调用 Worker 的 Origin，逗号分隔；例如 `https://image.gw124.com,http://localhost:8000`，不带结尾 `/` |
 | `ADMIN_USERS` | 允许登录的 GitHub 用户名，逗号分隔；服务端白名单以这里为准 |
+| `GALLERY_GUEST_UPLOAD_TOKEN` | **可选 Secret**：免登录上传用 GitHub Fine-grained PAT；只授权 `gw124/Gallery` 的 **Contents: Read and write**，Worker 用它读取配置/仓库树并创建 blob/tree/commit。不配置时 `/guest-upload` 返回 503，不影响 OAuth 登录 |
+| `GALLERY_GUEST_REPO` / `GALLERY_GUEST_BRANCH` | 可选普通变量，默认 `gw124/Gallery`、`main` |
+| `GUEST_MAX_FILE_MB` | 可选，默认 `25`，最大50；访客单个文件上限 |
+| `GUEST_MAX_FILES_PER_HOUR` / `GUEST_MAX_MB_PER_HOUR` | 可选，按 IP 的内存级每小时配额，默认30个/300MB |
 
 可用 `GET /health` 检查 Worker 是否在运行（不检查 Secret）；它不需要 KV、D1 或 Durable Objects。
+
+## 2.1 免登录上传（可选）
+
+Gallery 的「站点设置 → 免登录上传」按相册开关并保存可选密码验证串，公开入口为 `/guest-upload/`。访客不上 GitHub，也不持有任何仓库 token；上传请求发送到本 Worker 的 `POST /guest-upload`（multipart：`album`、可选 `password`、`file`）：
+
+1. Worker 读取 `config.json` 的 `guest-upload`，只接受明确开启的相册；非空 PBKDF2 验证串必须通过校验，空字符串才表示无需密码。
+2. 仅允许栅格图片与常见视频扩展名，**明确拒绝 SVG**；清理文件名、默认单文件≤25MB，同名自动追加 `-2`、`-3`。
+3. 使用服务端 `GALLERY_GUEST_UPLOAD_TOKEN` 读取仓库头/树并创建 blob → tree → commit → 更新 `main` 引用；token 永不下发浏览器或写入提交。
+4. 内存级按 IP 限制密码失败次数与每小时上传数量/流量。Worker 无 KV/D1 时这是单 isolate 的尽力限流；若公开使用量增大，建议增加 Turnstile、Durable Objects/KV 持久限流或独立对象存储。
+
+**配置一次即可启用：**
+
+```bash
+# 1) 用 wrangler 重新部署本目录的 index.js（包含 /callback、/refresh 与 /guest-upload）
+npx wrangler deploy
+# 2) 添加只读配置/写内容的 Fine-grained PAT；不要把 PAT 写进仓库或 Actions Variables
+npx wrangler secret put GALLERY_GUEST_UPLOAD_TOKEN --name githb-gallery
+```
+
+或到 Cloudflare Dashboard → Worker → Settings → Variables and Secrets 添加同名加密 Secret。GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token：Repository access 只选 `gw124/Gallery`，Permissions → Contents 选 **Read and write**（Metadata 会自动只读）。保存后重新部署 Worker；可先开启无密码的 `Temp`，再在后台为它设置密码。`/health` 只检查 Worker 存活，不暴露 token 或密码配置是否有效；`GALLERY_GUEST_UPLOAD_TOKEN` 缺失时访客上传返回 503，普通 OAuth 后台不受影响。
 
 ## 3. Gallery 构建变量
 

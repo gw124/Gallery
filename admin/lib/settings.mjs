@@ -240,6 +240,17 @@ export function migrateRenamedPaths(config, oldPath, newPath) {
     }
     next['album-order'] = order;
   }
+  // 相册重命名时同步迁移免登录上传配置的相册键；媒体级 oldPath 含 /，不会命中这里。
+  const guest = next['guest-upload'];
+  if (guest && typeof guest === 'object' && !Array.isArray(guest) && Object.prototype.hasOwnProperty.call(guest, oldPath)) {
+    const updatedGuest = {};
+    for (const [key, value] of Object.entries(guest)) {
+      if (key === oldPath) updatedGuest[newPath] = value;
+      else if (key === newPath) continue;
+      else updatedGuest[key] = value;
+    }
+    next['guest-upload'] = updatedGuest;
+  }
   return next;
 }
 
