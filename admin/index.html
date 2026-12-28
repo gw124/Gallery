@@ -160,9 +160,9 @@
                             </div>
                         </section>
                         <section class="card form-card guest-upload-card">
-                            <div class="card-heading"><h3>免登录上传</h3><p>开启某个相册后，访客可以从主页的 Upload 入口不登录直接上传媒体到该相册；每个相册可单独设置密码。<strong>密码留空表示不设置密码，任何人都能上传。</strong>密码只保存为加盐 PBKDF2 哈希，不保存明文；实际写入仓库由 Cloudflare Worker 的服务端令牌完成，令牌不会下发到浏览器。</p></div>
+                            <div class="card-heading"><h3>免登录上传</h3><p>开启某个相册后，访客可以从主页的 Upload 入口不登录直接上传媒体到该相册；每个相册可单独设置密码。<strong>密码留空表示不设置密码，任何人都能上传；设置密码时最少 1 位即可。</strong>密码只保存为加盐 PBKDF2 哈希，不保存明文；实际写入仓库由 Cloudflare Worker 的服务端令牌完成，令牌不会下发到浏览器。</p></div>
                             <div id="guest-upload-editor" class="guest-upload-editor"></div>
-                            <div class="callout info guest-upload-note"><strong>公开入口的安全边界</strong><span>免登录上传仅接受栅格图片与常见视频（不允许 SVG），单个文件上限由 Worker 决定；无密码相册可能被滥用，建议设置至少 8 位密码。此密码只保护访客上传入口，不等同于 GitHub 登录凭据。</span></div>
+                            <div class="callout info guest-upload-note"><strong>公开入口的安全边界</strong><span>免登录上传仅接受栅格图片与常见视频（不允许 SVG），单个文件上限由 Worker 决定；无密码或过短密码的相册更容易被滥用，建议按使用场景设置足够强的密码。此密码只保护访客上传入口，不等同于 GitHub 登录凭据。</span></div>
                         </section>
                         <section class="card form-card">
                             <div class="card-heading"><h3>相册封面</h3><p>留空会自动使用相册第一张媒体生成的缩略图；也可以填远程图片 URL，或相对输出目录的本地路径（如 <code>./Background/cover.jpg</code>）。</p></div>

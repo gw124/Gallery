@@ -844,7 +844,7 @@ function updateGuestUploadRow(album) {
   }
   input.disabled = state.busy || !entry.enabled;
   input.value = entry.input;
-  input.placeholder = !entry.enabled ? '开启后可设置访问密码' : entry.verifier ? '已设置密码 · 留空保持，输入新密码可替换' : '可留空（无需密码）或输入至少 4 位密码';
+  input.placeholder = !entry.enabled ? '开启后可设置访问密码' : entry.verifier ? '已设置密码 · 留空保持，输入新密码可替换' : '可留空（无需密码）或输入至少 1 位密码（如 1）';
   clear.hidden = !entry.enabled || (!entry.input && !entry.verifier);
   clear.disabled = state.busy;
 }

@@ -21,11 +21,10 @@ function base64UrlToBytes(text) {
   return bytes;
 }
 
-/** 校验密码明文是否可作为新密码：留空表示不设置/清除；非空要求 4–128 个字符且不含控制字符。 */
+/** 校验密码明文：留空表示不设置/清除；非空至少 1 位、最多 128 个字符且不含控制字符（单个数字/字符即可）。 */
 export function validateGuestUploadPassword(password) {
   if (typeof password !== 'string') throw new Error('免登录上传密码必须是文本');
   if (!password) return '';
-  if (password.length < 4) throw new Error('免登录上传密码至少 4 个字符；留空表示不设置密码');
   if (password.length > MAX_GUEST_PASSWORD_LENGTH) throw new Error(`免登录上传密码不能超过 ${MAX_GUEST_PASSWORD_LENGTH} 个字符`);
   if (/[\u0000-\u001f\u007f]/.test(password)) throw new Error('免登录上传密码不能包含控制字符');
   return password;

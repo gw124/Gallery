@@ -18,9 +18,12 @@ import worker, {
   guestUploadPolicy,
 } from '../../cloudflare-worker/gallery-oauth/index.js';
 
-test('访客上传密码：留空不设置、4–128 字符、随机盐 PBKDF2 哈希且不保存明文', async () => {
+test('访客上传密码：留空不设置、1–128 字符、随机盐 PBKDF2 哈希且不保存明文', async () => {
   assert.equal(validateGuestUploadPassword(''), '');
-  for (const bad of ['abc', 'x'.repeat(129), '12\n34', 123]) assert.throws(() => validateGuestUploadPassword(bad), Error, String(bad));
+  assert.equal(validateGuestUploadPassword('1'), '1');
+  assert.equal(validateGuestUploadPassword('a'), 'a');
+  assert.equal(validateGuestUploadPassword('临时密码'), '临时密码');
+  for (const bad of ['x'.repeat(129), '12\n34', 123]) assert.throws(() => validateGuestUploadPassword(bad), Error, String(bad));
   assert.equal(validateGuestUploadPassword('  Temp pass  '), '  Temp pass  ');
   assert.equal(PBKDF2_ITERATIONS, 120000);
   const first = await hashGuestUploadPassword('Temp-2026', { iterations: 2000 });
@@ -62,7 +65,10 @@ test('免登录上传设置只读写合法条目，合并时保留顺序、关�
   assert.equal(result.Vault, existing, '未改密码时保留原哈希，不重新哈希');
   assert.equal(await verifyGuestPassword(result.NewAlbum, 'new-password-9'), true);
   assert.equal(isValidGuestUploadVerifier(result.NewAlbum), true);
-  await assert.rejects(() => buildGuestUploadConfig([{ album: 'Temp', enabled: true, newPassword: 'abc' }]), /至少 4 个字符/);
+  const oneDigit = await buildGuestUploadConfig([{ album: 'OneDigit', enabled: true, newPassword: '1' }], { iterations: 1300 });
+  assert.equal(await verifyGuestPassword(oneDigit.OneDigit, '1'), true);
+  assert.equal(await verifyGuestPassword(oneDigit.OneDigit, '2'), false);
+  await assert.rejects(() => buildGuestUploadConfig([{ album: 'Temp', enabled: true, newPassword: 'x'.repeat(129) }]), /不能超过 128/);
   await assert.rejects(() => buildGuestUploadConfig([{ album: 'Temp', enabled: true, verifier: 'broken' }]), /记录无效/);
 });
 
