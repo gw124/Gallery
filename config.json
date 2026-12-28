@@ -18,7 +18,7 @@
     "Video"
   ],
   "guest-upload": {
-    "Temp": ""
+    "Temp": "pbkdf2-sha256$120000$PSN458IQzRKTGtefhoJzVA$wNOgV4W6vTb46DB0Bdt4FGeFw7lEDSsZckbhVLc9f3I"
   },
   "fonts": {
     "header": {
